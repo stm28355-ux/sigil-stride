@@ -17,6 +17,8 @@ export const DEFAULT_RULES = {
   keepLeftover: false, // 余りが消えない
   foresight: 0, // 敵の行動が何手遅く来るか
   startBlock: 0, // 戦いの始めの盾
+  enemyHp: 1, // 敵の HP の倍（挑戦）
+  enemyDmg: 1, // 敵のダメージの倍（挑戦）
 };
 
 const TARGET_KEYS = ['x', 'y', 'z'];
@@ -46,7 +48,8 @@ export function createBattle({ enemies, skills, tiles, hp = 40, maxHp = 40, rule
     rules: r,
     enemies: enemies.map((id) => {
       const d = ENEMIES[id];
-      return { id, hp: d.hp, maxHp: d.hp, block: 0, ai: 0, cd: d.cycle[0].wait + r.foresight, aims: [] };
+      const hp = Math.round(d.hp * r.enemyHp);
+      return { id, hp, maxHp: hp, block: 0, ai: 0, cd: d.cycle[0].wait + r.foresight, aims: [] };
     }),
     target: 0,
     over: null,
@@ -76,6 +79,8 @@ function clone(s) {
 
 export const currentAction = (e) => ENEMIES[e.id].cycle[e.ai];
 export const isRage = (s) => s.turn >= s.rules.rageTurn;
+// 敵のダメージの倍（怒り × 挑戦の階）。at は何手目の行動か（省くと今）
+export const enemyMul = (s, at = s.turn) => (at >= s.rules.rageTurn ? s.rules.rageMul : 1) * s.rules.enemyDmg;
 
 // ── 動けるか ──
 export function canMove(s, d) {
@@ -105,22 +110,23 @@ export function castOption(s, slot) {
 }
 
 function evaluate(s, sk, P, left) {
-  let power = 0, guard = 0, slow = 0, uses = 0;
+  let power = 0, guard = 0, slow = 0, mend = 0, uses = 0;
   for (const i of cellsOf(P)) {
     const t = s.tiles[i];
     if (!t) continue;
     if (t.t === 'power') { power += t.v; uses++; }
     else if (t.t === 'guard') { guard += t.v; uses++; }
     else if (t.t === 'slow') { slow = 1; uses++; }
+    else if (t.t === 'mend') { mend += t.v; uses++; }
   }
   const lm = 1 + s.rules.leftoverRate * left;
   const dmg = sk.dmg ? Math.round(sk.dmg * (1 + power) * lm) : 0;
   const block = Math.round((sk.block || 0) * lm) + guard;
-  const heal = Math.round((sk.heal || 0) * lm);
+  const heal = Math.round((sk.heal || 0) * lm) + mend;
   const delay = (sk.delay || 0) + slow;
   const alive = s.enemies.filter((e) => e.hp > 0).length;
   const score = dmg * (sk.all ? alive : 1) + block * 0.6 + heal * 0.8 + delay * 3;
-  return { mask: P, left, dmg, block, heal, delay, all: !!sk.all, power, uses, mul: lm, score };
+  return { mask: P, left, dmg, block, heal, delay, all: !!sk.all, pierce: !!sk.pierce, power, uses, mul: lm, score };
 }
 
 // ── 1つの行動 ──
@@ -160,8 +166,6 @@ function doMove(s, d, ev) {
   n.paint |= bit(to);
   ev.push({ t: 'move', from: s.pos, to, fresh, paint: popcount(n.paint) });
   if (n.fire[to] > 0) { n.stats.fireSteps++; hurt(n, n.rules.fireDmg, ev, 'fire'); }
-  const tile = n.tiles[to];
-  if (fresh && tile && tile.t === 'mend') heal(n, tile.v, ev, 'tile');
   endTurn(n, ev);
   return n;
 }
@@ -201,7 +205,7 @@ function doCast(s, slot, ev) {
   const tgt = n.enemies[n.target];
   if (o.dmg) {
     const list = o.all ? n.enemies.filter((e) => e.hp > 0) : [tgt];
-    for (const e of list) damageEnemy(n, e, o.dmg, ev);
+    for (const e of list) damageEnemy(n, e, o.dmg, ev, o.pierce);
   }
   if (o.delay && tgt.hp > 0) {
     const cap = currentAction(tgt).wait + n.rules.foresight + 2;
@@ -227,9 +231,9 @@ function fixTarget(n) {
   if (k >= 0) n.target = k;
 }
 
-function damageEnemy(n, e, dmg, ev) {
+function damageEnemy(n, e, dmg, ev, pierce = false) {
   const k = n.enemies.indexOf(e);
-  const absorbed = Math.min(e.block, dmg);
+  const absorbed = pierce ? 0 : Math.min(e.block, dmg);
   e.block -= absorbed;
   const real = Math.min(dmg - absorbed, e.hp);
   e.hp -= dmg - absorbed;
@@ -283,13 +287,13 @@ function endTurn(n, ev) {
 
 function enemyAct(n, e, k, ev) {
   const act = currentAction(e);
-  const mul = isRage(n) ? n.rules.rageMul : 1;
+  const mul = enemyMul(n);
   ev.push({ t: 'enemy', e: k });
   act.fx.forEach((f, j) => {
     const m = e.aims[j];
     switch (f.k) {
       case 'hit':
-        hurt(n, f.dmg * mul, ev, 'hit');
+        hurt(n, Math.round(f.dmg * mul), ev, 'hit');
         break;
       case 'area': {
         n.stats.areas++;
@@ -299,7 +303,7 @@ function enemyAct(n, e, k, ev) {
           const lost = popcount(n.paint) - 1;
           n.stats.paintLost += lost;
           ev.push({ t: 'area', e: k, mask: m, hit: true, lost });
-          hurt(n, f.dmg * mul, ev, 'area');
+          hurt(n, Math.round(f.dmg * mul), ev, 'area');
           n.paint = bit(n.pos);
           ev.push({ t: 'break', lost });
         } else {

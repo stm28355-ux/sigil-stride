@@ -1,55 +1,69 @@
 // 画面。心臓部（src/core）の結果を描くだけで、決まりは持たない。
+// 操作は3通りが同居する：マウスだけ（左・右クリック・ホイール）／左手のキーボードだけ（WASD のまわり）／両手（右手で矢印・Enter）。
 import { VERSION } from '../version.js';
 import { N, CELLS, bit, xOf, yOf, idx, dirBetween, cellsFromArt, orientations } from '../core/board.js';
-import { createBattle, act, castOption, canSweep, currentAction, isRage, skillShape } from '../core/battle.js';
+import { createBattle, act, castOption, canSweep, currentAction, isRage, enemyMul } from '../core/battle.js';
 import { reach } from '../core/reach.js';
 import {
-  createRun, chooseTile, reroll, place, placeCells, skipPlace, backToPick, setLoadout, startBattle,
-  finishBattle, currentEnemies, isBoss, chooseSkill, chooseRelic, slots, battleRules,
+  createRun, chooseStart, chooseTile, reroll, place, placeCells, skipPlace, backToPick, setLoadout, startBattle,
+  finishBattle, currentEnemies, encounterOf, chooseEncounter, isBoss, chooseSkill, chooseRelic, slots, battleRules,
+  normalizeSeed, randomSeedText, buildOf, challengeSetup, challengeSlots,
 } from '../core/run.js';
 import { SKILLS } from '../data/skills.js';
 import { ENEMIES } from '../data/enemies.js';
 import { PIECES, TILE_TYPES, tileValueText } from '../data/tiles.js';
 import { RELICS } from '../data/relics.js';
-import { CHAPTERS, RUN } from '../data/chapters.js';
+import { CHAPTERS, RUN, BATTLES_PER_CHAPTER } from '../data/chapters.js';
+import { META_ORDER } from '../data/meta.js';
 import { ICONS, TILE_ICON, PLAYER, portrait } from './art.js';
-import { fxView, aimName, PHASE_TITLE } from './words.js';
+import { fxView, PHASE_TITLE } from './words.js';
 import { SFX, unlock, setVolume } from './sound.js';
 
 const SAVE_KEY = 'sigil-stride/v1';
 const SET_KEY = 'sigil-stride/settings';
+const META_KEY = 'sigil-stride/meta';
+const MAX_BUILDS = 6;
 const app = document.getElementById('app');
 const floats = document.createElement('div');
 floats.className = 'floats';
 document.body.appendChild(floats);
 
 const S = {
-  screen: 'title',
+  screen: 'title', // title / help / run / challenge
+  mode: 'run', // 戦いが冒険の物か、挑戦の物か
   run: null,
   battle: null,
   blog: '',
   brules: null,
   settings: { volume: 0.5, blockPainted: false, sweep: false, sweepHeal: 0.5 },
-  ui: { hoverSlot: -1, rot: 0, ghost: null, sel: [], result: null, showSettings: false, casted: false },
+  meta: { unlocked: 0, runs: 0, clears: 0, builds: [] },
+  seedText: randomSeedText(),
+  ch: { bi: 0, lv: 1, sel: [], selInit: false },
+  ui: { hoverSlot: -1, rot: 0, ghost: null, sel: [], result: null, showSettings: false, casted: false, focus: null, newUnlock: null },
 };
 
 // ── 保存 ──
 function save() {
   try {
     localStorage.setItem(SET_KEY, JSON.stringify(S.settings));
-    if (S.run && !['over', 'end'].includes(S.run.phase)) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: VERSION, run: S.run, blog: S.blog, brules: S.brules }));
+    localStorage.setItem(META_KEY, JSON.stringify(S.meta));
+    // 冒険の保存は冒険の中でだけ書く（挑戦やタイトルからは触らない。途中の冒険を消さないため）
+    if (S.mode !== 'run' || S.screen !== 'run' || !S.run) return;
+    if (!['over', 'end'].includes(S.run.phase)) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: VERSION, run: S.run, blog: S.blog, brules: S.brules }));
     else localStorage.removeItem(SAVE_KEY);
   } catch { /* 保存できなくても遊べる */ }
 }
 function loadSettings() {
   try { Object.assign(S.settings, JSON.parse(localStorage.getItem(SET_KEY) || '{}')); } catch { /* 壊れていたら既定 */ }
+  try { Object.assign(S.meta, JSON.parse(localStorage.getItem(META_KEY) || '{}')); } catch { /* 壊れていたら既定 */ }
   setVolume(S.settings.volume);
 }
 function loadRun() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (!d || !d.run || d.run.v !== 1) return false;
+    if (!d || !d.run || d.run.v !== 2) return false;
     S.run = d.run;
+    S.mode = 'run';
     S.blog = '';
     S.battle = null;
     if (S.run.phase === 'battle') {
@@ -63,7 +77,7 @@ function loadRun() {
     return true;
   } catch { return false; }
 }
-const hasSave = () => { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } };
+const hasSave = () => { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!(d && d.run && d.run.v === 2); } catch { return false; } };
 
 function ruleSettings() {
   return { blockPainted: S.settings.blockPainted, sweep: S.settings.sweep, sweepHeal: S.settings.sweep ? S.settings.sweepHeal : 0 };
@@ -74,6 +88,7 @@ function battleSetup(run) {
 
 // ── 小さな部品 ──
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const K = (s) => `<span class="kbd">${s}</span>`; // キーの手がかり（タッチでは隠す）
 
 function miniShape(art, color = 'var(--sigil)', size = 12) {
   const cells = cellsFromArt(art);
@@ -104,19 +119,26 @@ function tileBadge(t, big = false) {
 function pieceCard(id, i) {
   const p = PIECES[id], tt = TILE_TYPES[p.t];
   const size = p.art.reduce((a, r) => a + [...r].filter((c) => c === '#').length, 0);
-  return `<button class="card pick" data-pick="${i}" style="--tc:${tt.color}">
+  return `<button class="card pick" data-pick="${i}" style="--tc:${tt.color}">${K(`<span class="card-key">${i + 1}</span>`)}
     <div class="card-art">${miniShape(p.art, tt.color, 26)}<span class="card-icon">${ICONS[TILE_ICON[p.t]](tt.color)}</span></div>
     <div class="card-name">${tt.name} <b>${tileValueText({ t: p.t, v: p.v })}</b>${size > 1 ? `<small>× ${size}マス</small>` : ''}</div>
     <div class="card-text">${tt.short}</div></button>`;
 }
 
-function skillCard(id, attrs = '', extra = '') {
+function skillText(sk) {
+  const t = [`最少 ${sk.moves}手`];
+  if (sk.delay) t.push('敵を遅らせる');
+  if (sk.all) t.push('全部の敵に');
+  if (sk.pierce) t.push('敵の盾を通す');
+  return t.join('・');
+}
+function skillCard(id, attrs = '', extra = '', cls = '') {
   const sk = SKILLS[id];
-  return `<button class="card skillcard" ${attrs}>
+  return `<button class="card skillcard ${cls}" ${attrs}>
     <div class="card-art">${miniShape(sk.art, 'var(--sigil)', 18)}</div>
     <div class="card-name">${sk.name}</div>
     <div class="card-nums">${skillNums(sk)}</div>
-    <div class="card-text">最少 ${sk.moves}手${sk.delay ? '・敵を遅らせる' : ''}${sk.all ? '・全部の敵に' : ''}</div>${extra}</button>`;
+    <div class="card-text">${skillText(sk)}</div>${extra}</button>`;
 }
 
 function hpBar(hp, max, cls = '') {
@@ -125,21 +147,26 @@ function hpBar(hp, max, cls = '') {
 }
 
 function header() {
+  if (S.mode === 'challenge' && S.screen === 'challenge') {
+    const b = S.meta.builds[S.ch.bi];
+    return `<header class="top"><div class="top-l"><b>挑戦 ${S.ch.lv}階</b><span class="seed-chip">種 ${esc(b ? b.seedText : '')}</span></div><div class="top-m"></div>
+      <div class="top-r"><span class="hp-mini">HP ${S.battle ? Math.max(0, S.battle.hp) : ''}</span>
+      <button class="icon-btn" data-act="settings" aria-label="設定">${ICONS.gear()}</button></div></header>`;
+  }
   const r = S.run;
   const ch = CHAPTERS[r.chapter];
   let dots = '';
-  if (ch) {
-    const total = ch.battles.length + (ch.boss ? 1 : 0);
-    for (let i = 0; i < total; i++) {
-      const boss = ch.boss && i === total - 1;
+  if (ch && r.phase !== 'pickStart') {
+    for (let i = 0; i <= BATTLES_PER_CHAPTER; i++) {
+      const boss = i === BATTLES_PER_CHAPTER;
       dots += `<i class="dot ${i < r.step ? 'done' : i === r.step ? 'now' : ''} ${boss ? 'boss' : ''}"></i>`;
     }
   }
   const relics = r.relics.map((k) => `<span class="relic-chip" title="${esc(RELICS[k].short)}">${esc(RELICS[k].name)}</span>`).join('');
   return `<header class="top">
-    <div class="top-l"><b>${ch ? esc(ch.name) : '冒険の終わり'}</b><span class="dots">${dots}</span></div>
+    <div class="top-l"><b>${ch && r.phase !== 'end' ? esc(ch.name) : '冒険の終わり'}</b><span class="dots">${dots}</span><span class="seed-chip">種 ${esc(r.seedText)}</span></div>
     <div class="top-m">${relics}</div>
-    <div class="top-r"><span class="hp-mini">HP ${Math.max(0, S.battle ? S.battle.hp : r.hp)}/${r.maxHp}</span>
+    <div class="top-r"><span class="hp-mini">HP ${Math.max(0, S.battle ? S.battle.hp : r.hp)}/${S.battle ? S.battle.maxHp : r.maxHp}</span>
       <button class="icon-btn" data-act="settings" aria-label="設定">${ICONS.gear()}</button></div>
   </header>`;
 }
@@ -147,24 +174,34 @@ function header() {
 // ── 画面の切り替え ──
 function render() {
   floats.innerHTML = '';
-  if (S.screen === 'title') return renderTitle();
-  if (S.screen === 'help') return renderHelp();
-  const p = S.run.phase;
-  if (p === 'battle') return renderBattle(true);
-  app.dataset.view = p;
-  let body = '';
-  if (p === 'pickTile') body = viewPickTile();
-  else if (p === 'place') body = viewPlace();
-  else if (p === 'loadout') body = viewLoadout();
-  else if (p === 'pickSkill') body = viewPickSkill();
-  else if (p === 'pickRelic') body = viewPickRelic();
-  else body = viewEnd();
-  app.innerHTML = header() + `<main class="screen s-${p}">${body}</main>` + settingsPanel();
+  if (S.screen === 'title') renderTitle();
+  else if (S.screen === 'help') renderHelp();
+  else if (S.screen === 'challenge') {
+    if (S.battle) renderBattle(true);
+    else { app.dataset.view = 'challenge'; app.innerHTML = `<main class="screen s-challenge">${viewChallenge()}</main>` + settingsPanel(); }
+  } else {
+    const p = S.run.phase;
+    if (p === 'battle') renderBattle(true);
+    else {
+      app.dataset.view = p;
+      let body = '';
+      if (p === 'pickStart') body = viewPickStart();
+      else if (p === 'pickTile') body = viewPickTile();
+      else if (p === 'place') body = viewPlace();
+      else if (p === 'loadout') body = viewLoadout();
+      else if (p === 'pickSkill') body = viewPickSkill();
+      else if (p === 'pickRelic') body = viewPickRelic();
+      else body = viewEnd();
+      app.innerHTML = header() + `<main class="screen s-${p}">${body}</main>` + settingsPanel();
+    }
+  }
+  showFocus();
 }
 
 // ── タイトル ──
 function renderTitle() {
   app.dataset.view = 'title';
+  const builds = S.meta.builds.length;
   app.innerHTML = `<main class="screen s-title">
     <div class="title-art">${demoBoard()}</div>
     <h1>Sigil Stride<small>シジル・ストライド ─ 歩いて描く印の魔法</small></h1>
@@ -176,10 +213,13 @@ function renderTitle() {
     <div class="title-btns">
       ${hasSave() ? '<button class="btn primary" data-act="continue">続きから</button>' : ''}
       <button class="btn ${hasSave() ? '' : 'primary'} ${S.ui.confirmNew ? 'danger' : ''}" data-act="new">${S.ui.confirmNew ? '今の冒険を消して始める' : '冒険を始める'}</button>
+      <button class="btn" data-act="challenge" ${builds ? '' : 'disabled'}>挑戦${builds ? '' : '（1度やり遂げると開く）'}</button>
       <button class="btn" data-act="help">遊び方</button>
       <button class="btn" data-act="settings">設定</button>
     </div>
-    <p class="ver">試作 ${VERSION}（章1 と 章2 の頭まで）</p>
+    <div class="seed-row"><label>種 <input id="seed" value="${esc(S.seedText)}" maxlength="12" spellcheck="false" autocomplete="off"></label>
+      <button class="btn small" data-act="newSeed">別の種</button><span class="hint">同じ種なら、同じ候補が出る</span></div>
+    <p class="ver">版 ${VERSION}　冒険 ${S.meta.runs}回・やり遂げた ${S.meta.clears}回</p>
   </main>` + settingsPanel();
 }
 
@@ -197,39 +237,64 @@ function demoBoard() {
 
 function renderHelp() {
   app.dataset.view = 'help';
+  const row = (what, mouse, left, both) => `<tr><th>${what}</th><td>${mouse}</td><td>${left}</td><td>${both}</td></tr>`;
   app.innerHTML = `<main class="screen s-help"><h2>遊び方</h2>
     <div class="help-grid">
-      <section><h3>歩く・塗る</h3><p>WASD・矢印・隣のマスを押すと1歩。1歩＝1手。歩いたマスに色が付く。同じマスを何度通ってもよい。</p></section>
-      <section><h3>放つ</h3><p>技の札の形が色の中にあり、自分がその形の上にいれば放てる（1〜4 キー・Space・札を押す）。放つのは手を使わない。放つと色は今のマスだけ残る。</p></section>
+      <section><h3>歩く・塗る</h3><p>1歩＝1手。歩いたマスに色が付く。同じマスを何度通ってもよい。</p></section>
+      <section><h3>放つ</h3><p>技の札の形が色の中にあり、自分がその形の上にいれば放てる。放つのは手を使わない。放つと色は今のマスだけ残る。</p></section>
       <section><h3>余り</h3><p>形に入らなかった色は「余り」。1マスごとに強さ +5%。</p></section>
       <section><h3>敵</h3><p>敵の札に、次の行動と「あと何手」が出る。敵が2体なら、押すと狙いが変わる。${ICONS.sword()} 打つ：よけられない。盾で受ける。</p></section>
       <section><h3>予告のマス</h3><p>${ICONS.burst()} 赤：範囲攻撃。そこにいると当たり、色が全部消える。いなくても、そのマスの色は消える。${ICONS.flame()} 橙：炎が置かれる。${ICONS.rock()} 灰：岩が置かれる。マスの数字は「あと何手」。</p></section>
-      <section><h3>罠</h3><p>${ICONS.flame()} 炎：入ると 3 のダメージ（置かれた時に上にいても 3）。 ${ICONS.rock()} 岩：入れない。数字は残りの手。</p></section>
+      <section><h3>罠</h3><p>${ICONS.flame()} 炎：入ると 3 のダメージ。 ${ICONS.rock()} 岩：入れない。数字は残りの手。</p></section>
       <section><h3>盾</h3><p>${ICONS.shield()} 盾はダメージを先に受ける。敵が動いた手の終わりに消えるので、攻撃の直前に張る。</p></section>
-      <section><h3>効果マス</h3><p>${ICONS.bolt()} 力：形に入ると強さ＋ ${ICONS.shield()} 盾：形に入ると盾＋ ${ICONS.heart()} 癒：まだ色のないマスを塗ったとき回復 ${ICONS.hourglass()} 時：形に入ると狙った敵が1手遅れる</p></section>
-      <section><h3>冒険</h3><p>戦いに勝つと効果マスを1つもらい、床に置く（回せる・上書きできる）。章のボスに勝つと、新しい技とレリック。40手目からは敵が怒り、ダメージが2倍。</p></section>
+      <section><h3>効果マス</h3><p>どれも、放った形に入ると効く。${ICONS.bolt()} 力：強さ＋ ${ICONS.shield()} 盾：盾＋ ${ICONS.heart()} 癒：回復 ${ICONS.hourglass()} 時：狙った敵が1手遅れる</p></section>
+      <section><h3>冒険</h3><p>全3章。章は戦い3つとボス。戦いは2つの中から選ぶ。勝つと効果マスを1つもらって床に置く。ボスに勝つと新しい技と秘宝。40手目からは敵が怒り、ダメージが2倍。</p></section>
+      <section><h3>挑戦</h3><p>1度やり遂げると開く。やり遂げた床と技で「影の印」と戦う。勝つたびに階が上がり、敵が強くなる。</p></section>
     </div>
+    <h3>操作（どれを使ってもよい）</h3>
+    <table class="keys-table"><thead><tr><th></th><th>マウスだけ</th><th>左手だけ</th><th>両手</th></tr></thead><tbody>
+      ${row('歩く', '隣のマスを押す', 'W A S D', '矢印')}
+      ${row('放つ', '札を押す・右クリック（一番強い物）', '1〜4・Space（一番強い物）', '同じ')}
+      ${row('狙う敵を変える', '敵を押す・ホイール', 'Q・Tab', '同じ')}
+      ${row('払う（使えるとき）', 'ボタン', 'E', '同じ')}
+      ${row('効果マスを動かす・回す', '乗せる・ホイール・右クリック', 'WASD・Q/E', '矢印・Q/E')}
+      ${row('置く', 'かけらを押す', 'Space', 'Enter')}
+      ${row('選ぶ・ボタン', '押す', 'WASD で選び Space・1〜3', '矢印で選び Enter')}
+      ${row('戦いへ', 'ボタン', 'F', 'Enter')}
+      ${row('設定', '歯車', 'Esc', 'Esc')}
+    </tbody></table>
     <button class="btn primary" data-act="title">もどる</button></main>`;
 }
 
 function settingsPanel() {
   if (!S.ui.showSettings) return '';
   const st = S.settings;
-  return `<div class="modal-wrap"><div class="modal">
+  const inRun = S.run && S.screen === 'run';
+  return `<div class="modal-wrap" data-act="closeSettings"><div class="modal" data-stop>
     <h2>設定</h2>
     <label class="row">${ICONS.speaker()} 音の大きさ <input type="range" min="0" max="100" step="5" value="${Math.round(st.volume * 100)}" data-set="volume"><b>${Math.round(st.volume * 100)}</b></label>
     <h3>決まりの試し（次の戦いから）</h3>
     <label class="row"><input type="checkbox" data-set="blockPainted" ${st.blockPainted ? 'checked' : ''}> 塗ったマスは通れない（払うも使える）</label>
     <label class="row"><input type="checkbox" data-set="sweep" ${st.sweep ? 'checked' : ''}> 払う（E・1手）：色を消して、2マスごとに HP+1</label>
-    <div class="modal-btns">${S.run && S.screen === 'run' ? '<button class="btn" data-act="quit">冒険をやめてタイトルへ</button>' : ''}<button class="btn primary" data-act="closeSettings">閉じる</button></div>
+    <div class="modal-btns">${inRun || S.screen === 'challenge' ? `<button class="btn" data-act="quit">${inRun ? '冒険を中断してタイトルへ' : 'タイトルへ'}</button>` : ''}<button class="btn primary" data-act="closeSettings">閉じる${K('（Esc）')}</button></div>
   </div></div>`;
+}
+
+const rerollBtn = (r) => `<button class="btn" data-act="reroll" ${r.rerolls > 0 ? '' : 'disabled'}>引き直す（残り ${r.rerolls}）${K('（R）')}</button>`;
+
+// ── 始めの技 ──
+function viewPickStart() {
+  const r = S.run;
+  return `<h2>${PHASE_TITLE.pickStart}</h2><p class="sub">始めの4つ（突き・鉤・壁・稲妻）に足す</p>
+    <div class="cards">${r.offer.map((id, i) => skillCard(id, `data-pick="${i}"`, K(`<span class="card-key">${i + 1}</span>`))).join('')}</div>
+    <div class="row-btns">${rerollBtn(r)}</div>`;
 }
 
 // ── 効果マスを選ぶ・置く ──
 function viewPickTile() {
   const r = S.run;
   return `<h2>${PHASE_TITLE.pickTile}</h2>
-    <div class="row-btns top-btns"><button class="btn" data-act="reroll" ${r.rerolls > 0 ? '' : 'disabled'}>引き直す（残り ${r.rerolls}）</button></div>
+    <div class="row-btns top-btns">${rerollBtn(r)}</div>
     <div class="pick-wrap"><div class="cards">${r.offer.map(pieceCard).join('')}</div>
     <div class="side-board"><div class="label">今の床</div>${staticBoard(r.tiles)}</div></div>`;
 }
@@ -239,7 +304,7 @@ function staticBoard(tiles, extra = {}) {
   for (let y = N - 1; y >= 0; y--) for (let x = 0; x < N; x++) {
     const i = idx(x, y);
     const cls = extra.cellCls ? extra.cellCls(i) : '';
-    h += `<div class="cell ${cls}" data-cell="${i}">${tileBadge(tiles[i])}${extra.inner ? extra.inner(i) : ''}</div>`;
+    h += `<div class="cell ${cls}" ${extra.noCell ? '' : `data-cell="${i}"`}>${tileBadge(tiles[i])}${extra.inner ? extra.inner(i) : ''}</div>`;
   }
   return h + '</div>';
 }
@@ -248,15 +313,16 @@ function ghostFor(run) {
   if (!S.ui.ghost) return null;
   const p = PIECES[run.piece];
   const os = orientations(cellsFromArt(p.art), { flip: false });
-  const o = os[S.ui.rot % os.length];
+  const rot = ((S.ui.rot % os.length) + os.length) % os.length;
+  const o = os[rot];
   const cx = o.reduce((a, c) => a + c[0], 0) / o.length, cy = o.reduce((a, c) => a + c[1], 0) / o.length;
   const anchor = o.slice().sort((a, b) => ((a[0] - cx) ** 2 + (a[1] - cy) ** 2) - ((b[0] - cx) ** 2 + (b[1] - cy) ** 2))[0];
   const W = Math.max(...o.map((c) => c[0])) + 1, H = Math.max(...o.map((c) => c[1])) + 1;
   const [hx, hy] = S.ui.ghost;
   const ax = Math.max(0, Math.min(N - W, hx - anchor[0]));
   const ay = Math.max(0, Math.min(N - H, hy - anchor[1]));
-  const cells = placeCells(run, S.ui.rot, ax, ay);
-  return cells ? { cells, ax, ay } : null;
+  const cells = placeCells(run, rot, ax, ay);
+  return cells ? { cells, ax, ay, rot } : null;
 }
 
 function viewPlace() {
@@ -274,22 +340,29 @@ function viewPlace() {
     <div class="place-wrap">${board}
     <div class="place-side">
       <div class="card mini-card" style="--tc:${tt.color}">${miniShape(p.art, tt.color, 22)}<div>${tt.short}</div></div>
-      <p class="hint">マスを押すと、そこにかけらが来る。かけらの上を押すと置く（PC はマウスを乗せるだけで来る）。<span class="kbd"><br>R：回す　矢印：動かす　Enter：置く</span></p>
+      <p class="hint">マスを押すと、そこにかけらが来る。かけらの上を押すと置く。<span class="kbd"><br>マウス：乗せると来る・ホイールか右クリックで回す<br>キー：WASD か矢印で動かす・Q/E で回す・Space か Enter で置く</span></p>
       <div class="col-btns">
-        <button class="btn" data-act="rotate">回す<span class="kbd">（R）</span></button>
-        <button class="btn primary" data-act="placeHere" ${g ? '' : 'disabled'}>ここに置く</button>
-        <button class="btn" data-act="backPick">選び直す</button>
-        <button class="btn ghosty" data-act="skipPlace">置かない</button>
+        <button class="btn" data-act="rotate">回す${K('（Q/E）')}</button>
+        <button class="btn primary" data-act="placeHere" ${g ? '' : 'disabled'}>ここに置く${K('（Space）')}</button>
+        <button class="btn" data-act="backPick">選び直す${K('（X）')}</button>
+        <button class="btn ghosty" data-act="skipPlace">置かない${K('（Z）')}</button>
       </div>
       ${g && g.cells.some((i) => r.tiles[i]) ? '<p class="warn">赤い枠のマスは上書きされる</p>' : ''}
     </div></div>`;
 }
 
 // ── 技を選ぶ ──
-function enemyPreview(id, foresight = 0) {
+function enemyPreview(id, foresight = 0, mul = 1, hpMul = 1) {
   const d = ENEMIES[id];
-  const rows = d.cycle.map((a, i) => `<li><span class="cd-chip">${a.wait + foresight}手</span>${a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
-  return `<div class="enemy-pre">${portrait(d.look)}<div><b>${d.name}</b><span class="hp-t">HP ${d.hp}</span><ol class="cycle">${rows}</ol></div></div>`;
+  const rows = d.cycle.map((a) => `<li><span class="cd-chip">${a.wait + foresight}手</span>${a.fx.map((f) => { const v = fxView(f, mul); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
+  const hp = Math.round(d.hp * hpMul);
+  return `<div class="enemy-pre">${portrait(d.look)}<div><b>${d.name}</b><span class="hp-t">HP ${hp}</span><ol class="cycle">${rows}</ol></div></div>`;
+}
+
+function poolCards(pool, sel, k) {
+  return `<div class="cards pool">${pool.map((id, i) => skillCard(id, `data-toggle="${id}"`,
+    (sel.includes(id) ? `<span class="sel-badge">${sel.indexOf(id) + 1}</span>` : '') + (i < 9 ? K(`<span class="card-key">${i + 1}</span>`) : ''),
+    sel.includes(id) ? 'on' : '')).join('')}</div><p class="hint">${sel.length} / ${k} を選んだ。${K('数字キーか、WASD で選んで Space')}</p>`;
 }
 
 function viewLoadout() {
@@ -303,37 +376,71 @@ function viewLoadout() {
   }
   const boss = isBoss(r);
   const foresight = battleRules(r, ruleSettings()).foresight || 0;
-  return `<h2>${boss ? 'ボス戦 ─ ' : ''}${PHASE_TITLE.loadout}<small>${S.ui.sel.length} / ${k}</small></h2>
+  const encTabs = boss ? '' : `<div class="enc-tabs">${r.choices.map((_, i) => {
+    const ids = encounterOf(r, i);
+    return `<button class="enc-tab ${i === r.enc ? 'on' : ''}" data-enc="${i}">${ids.map((id) => `<span class="enc-por">${portrait(ENEMIES[id].look)}</span>`).join('')}<span>${ids.map((id) => ENEMIES[id].name).join('＋')}</span></button>`;
+  }).join('')}</div>`;
+  return `<h2>${boss ? 'ボス戦 ─ ' : ''}${boss ? PHASE_TITLE.loadout : '戦う相手と技を選ぶ'}</h2>
     <div class="loadout-wrap">
-      <div class="enemies-pre"><div class="label">次の敵（行動はこの順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight)).join('')}</div>
-      <div><div class="label">技（押して選ぶ）</div><div class="cards pool">${r.pool.map((id) => skillCard(id, `data-toggle="${id}"`, S.ui.sel.includes(id) ? `<span class="sel-badge">${S.ui.sel.indexOf(id) + 1}</span>` : '').replace('class="card skillcard"', `class="card skillcard ${S.ui.sel.includes(id) ? 'on' : ''}"`)).join('')}</div></div>
-      <div class="side-board"><div class="label">床</div>${staticBoard(r.tiles)}</div>
+      <div class="enemies-pre">${boss ? '' : `<div class="label">戦う相手（2つから選ぶ${K('・Tab で切り替え')}）</div>`}${encTabs}<div class="label">${boss ? '' : '選んだ相手の'}行動（この順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight)).join('')}</div>
+      <div><div class="label">持ち込む技（押して選ぶ）</div>${poolCards(r.pool, S.ui.sel, k)}</div>
+      <div class="side-board"><div class="label">床</div>${staticBoard(r.tiles, { noCell: true })}</div>
     </div>
-    <div class="row-btns"><button class="btn primary big" data-act="fight" ${S.ui.sel.length ? '' : 'disabled'}>戦う<span class="kbd">（Enter）</span></button></div>`;
+    <div class="row-btns"><button class="btn primary big" data-act="fight" ${S.ui.sel.length ? '' : 'disabled'}>戦う${K('（F・Enter）')}</button></div>`;
 }
 
 function viewPickSkill() {
   const r = S.run;
-  return `<h2>${PHASE_TITLE.pickSkill}</h2><p class="sub">ボスに勝った。HP +${r.lastHeal || 0}</p>
-    <div class="cards">${r.offer.map((id, i) => skillCard(id, `data-pick="${i}"`)).join('')}</div>
-    <div class="row-btns"><button class="btn" data-act="reroll" ${r.rerolls > 0 ? '' : 'disabled'}>引き直す（残り ${r.rerolls}）</button></div>`;
+  return `<h2>${PHASE_TITLE.pickSkill}</h2><p class="sub">ボスに勝った。HP +${r.lastHeal || 0}（上限 +${RUN.bossMaxHp}）</p>
+    <div class="cards">${r.offer.map((id, i) => skillCard(id, `data-pick="${i}"`, K(`<span class="card-key">${i + 1}</span>`))).join('')}</div>
+    <div class="row-btns">${rerollBtn(r)}</div>`;
 }
 
 function viewPickRelic() {
   const r = S.run;
   return `<h2>${PHASE_TITLE.pickRelic}</h2><p class="sub">冒険の間ずっと効く</p>
-    <div class="cards">${r.offer.map((id, i) => `<button class="card relic" data-pick="${i}"><div class="card-name">${RELICS[id].name}</div><div class="card-text">${RELICS[id].short}</div></button>`).join('')}</div>
-    <div class="row-btns"><button class="btn" data-act="reroll" ${r.rerolls > 0 ? '' : 'disabled'}>引き直す（残り ${r.rerolls}）</button></div>`;
+    <div class="cards">${r.offer.map((id, i) => `<button class="card relic" data-pick="${i}">${K(`<span class="card-key">${i + 1}</span>`)}<div class="card-name">${RELICS[id].name}</div><div class="card-text">${RELICS[id].short}</div></button>`).join('')}</div>
+    <div class="row-btns">${rerollBtn(r)}</div>`;
+}
+
+function unlockName(m) {
+  return m.k === 'skill' ? `技「${SKILLS[m.id].name}」` : `秘宝「${RELICS[m.id].name}」`;
 }
 
 function viewEnd() {
   const r = S.run;
   const lost = r.phase === 'over';
-  return `<div class="end ${lost ? 'lost' : 'won'}"><h2>${lost ? '倒れた…' : '試作はここまで'}</h2>
-    <p>勝った戦い ${r.won}　技 ${r.pool.length}　レリック ${r.relics.length}</p>
-    ${lost ? '' : '<p>章1 と 章2 の頭まで遊べる試作です。遊んでくださって、ありがとうございます。</p>'}
-    <div class="side-board">${staticBoard(r.tiles)}</div>
-    <div class="row-btns"><button class="btn primary" data-act="new">もう一度</button><button class="btn" data-act="title">タイトルへ</button></div></div>`;
+  const un = S.ui.newUnlock;
+  return `<div class="end ${lost ? 'lost' : 'won'}"><h2>${lost ? '倒れた…' : '冒険をやり遂げた！'}</h2>
+    <p>${lost ? `${CHAPTERS[r.chapter] ? CHAPTERS[r.chapter].name : ''}で倒れた。` : ''}勝った戦い ${r.won}　技 ${r.pool.length}　秘宝 ${r.relics.length}　種 ${esc(r.seedText)}</p>
+    ${un ? `<p class="unlock">${ICONS.plus()} 次の冒険から ${unlockName(un)} が出るようになった</p>` : ''}
+    ${lost ? '' : '<p class="unlock">この床と技で「挑戦」ができるようになった</p>'}
+    <div class="side-board">${staticBoard(r.tiles, { noCell: true })}</div>
+    <div class="row-btns">${lost ? '' : '<button class="btn primary" data-act="challenge">挑戦へ</button>'}<button class="btn ${lost ? 'primary' : ''}" data-act="new">もう一度（別の種）</button><button class="btn" data-act="retry">同じ種でもう一度</button><button class="btn" data-act="title">タイトルへ</button></div></div>`;
+}
+
+// ── 挑戦 ──
+function viewChallenge() {
+  const bs = S.meta.builds;
+  if (!bs.length) return `<h2>挑戦</h2><p>1度やり遂げると開く。</p><button class="btn primary" data-act="title">もどる</button>`;
+  const b = bs[S.ch.bi] || bs[0];
+  const k = challengeSlots(b);
+  if (!S.ch.selInit) { S.ch.sel = b.pool.slice(-k); S.ch.selInit = true; }
+  const maxLv = (b.best || 0) + 1;
+  const list = bs.map((x, i) => `<button class="build ${i === S.ch.bi ? 'on' : ''}" data-build="${i}">${staticBoard(x.tiles, { noCell: true, cls: 'tiny' })}
+    <span><b>種 ${esc(x.seedText)}</b><small>技 ${x.pool.length}・秘宝 ${x.relics.length}・HP ${x.maxHp}</small><small>最高 ${x.best ? `${x.best}階` : 'まだ'}</small></span></button>`).join('');
+  const lvs = [];
+  for (let lv = Math.max(1, maxLv - 4); lv <= maxLv; lv++) lvs.push(`<button class="btn small ${lv === S.ch.lv ? 'primary' : ''}" data-lv="${lv}">${lv}階</button>`);
+  const rules = challengeSetup(b, S.ch.lv, [], ruleSettings()).rules;
+  return `<h2>挑戦<small>やり遂げた床で「影の印」と戦う</small></h2>
+    <div class="ch-wrap">
+      <div><div class="label">床（やり遂げた冒険）</div><div class="builds">${list}</div></div>
+      <div><div class="label">階（勝つと次の階が開く。HP ×${rules.enemyHp.toFixed(2)}・ダメージ ×${rules.enemyDmg.toFixed(2)}）</div><div class="row-btns lv-btns">${lvs.join('')}</div>
+        ${enemyPreview('sigilshade', rules.foresight || 0, rules.enemyDmg, rules.enemyHp)}
+        <div class="label">秘宝</div><p class="relic-line">${b.relics.map((id) => `<span class="relic-chip">${RELICS[id].name}</span>`).join('') || 'なし'}</p></div>
+      <div><div class="label">持ち込む技</div>${poolCards(b.pool, S.ch.sel, k)}</div>
+    </div>
+    <div class="row-btns"><button class="btn" data-act="title">もどる</button><button class="btn primary big" data-act="chFight" ${S.ch.sel.length ? '' : 'disabled'}>戦う${K('（F・Enter）')}</button></div>`;
 }
 
 // ── 戦い ──
@@ -417,8 +524,9 @@ function drawBoard(s) {
   }
   el.innerHTML = h;
   const banner = document.getElementById('banner');
-  banner.innerHTML = !S.ui.casted && S.run.won === 0 && !s.over
-    ? '歩くと色が付く。札の形ができて、その上に立ったら<span class="kbd"> <b>1〜3</b>・<b>Space</b>・</span>札を押して放つ。<span class="b-red">赤いマス</span>には攻撃が来る'
+  const first = S.mode === 'run' && S.run && S.run.won === 0;
+  banner.innerHTML = !S.ui.casted && first && !s.over
+    ? '歩くと色が付く。札の形ができて、その上に立ったら<span class="kbd"> <b>1〜3</b>・<b>Space</b>・右クリック・</span>札を押して放つ。<span class="b-red">赤いマス</span>には攻撃が来る'
     : '';
   banner.style.display = banner.innerHTML ? '' : 'none';
 }
@@ -429,8 +537,8 @@ function drawEnemies(s) {
     const d = ENEMIES[e.id];
     const a = currentAction(e);
     const next = d.cycle[(e.ai + 1) % d.cycle.length];
-    // 行動のときに怒っているなら、2倍の数を出す
-    const mul = s.turn + e.cd >= s.rules.rageTurn ? s.rules.rageMul : 1;
+    // 行動のときの倍（怒り・挑戦の階）で数を出す
+    const mul = enemyMul(s, s.turn + e.cd);
     const fx = a.fx.map((f) => { const v = fxView(f, mul); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('');
     const nfx = next.fx.map((f) => fxView(f).icon).join('');
     const dead = e.hp <= 0;
@@ -474,8 +582,8 @@ function drawSide(s) {
       ${isRage(s) ? '<span class="pill rage">怒り：ダメージ2倍</span>' : rageIn <= 10 ? `<span class="pill warn">あと ${rageIn}手で敵が怒る</span>` : ''}</div>
     </div>
     <div class="skills">${cards}</div>
-    ${canSweep(s) ? `<button class="btn sweep" data-act="sweep">${ICONS.broom()} 払う（E・1手${s.rules.sweepHeal ? `・HP+${Math.floor((paintCnt - 1) * s.rules.sweepHeal)}` : ''}）</button>` : ''}
-    <p class="keys kbd">WASD・矢印：歩く　1〜${s.skills.length}・Space：放つ${s.enemies.length > 1 ? '　Tab・敵を押す：狙いを変える' : ''}</p>`;
+    ${canSweep(s) ? `<button class="btn sweep" data-act="sweep">${ICONS.broom()} 払う（${K('E・')}1手${s.rules.sweepHeal ? `・HP+${Math.floor((paintCnt - 1) * s.rules.sweepHeal)}` : ''}）</button>` : ''}
+    <p class="keys kbd">歩く：WASD・矢印・隣のマス　放つ：1〜${s.skills.length}・Space・右クリック${s.enemies.length > 1 ? '　狙い：Q・Tab・ホイール' : ''}</p>`;
 }
 const countBits = (m) => { let c = 0; while (m) { m &= m - 1; c++; } return c; };
 
@@ -485,14 +593,20 @@ function drawResult() {
   const s = S.battle;
   if (!S.ui.result) { el.innerHTML = ''; return; }
   const win = S.ui.result === 'win';
-  const boss = isBoss(S.run);
-  const heal = win ? Math.min(S.run.maxHp - s.hp, boss ? RUN.bossHeal : RUN.restHeal) : 0;
+  let after = '';
+  if (S.mode === 'run') {
+    const boss = isBoss(S.run);
+    const heal = win ? Math.min(S.run.maxHp + (boss ? RUN.bossMaxHp : 0) - s.hp, boss ? RUN.bossHeal + RUN.bossMaxHp : RUN.restHeal) : 0;
+    after = win ? `<p>HP +${heal}${boss ? `（上限 +${RUN.bossMaxHp}）` : ''}</p>` : '';
+  } else {
+    after = win ? `<p>${S.ch.lv + 1}階が開いた</p>` : '';
+  }
   el.innerHTML = `<div class="modal-wrap"><div class="modal result ${win ? 'won' : 'lost'}">
     <h2>${win ? '勝った' : '倒れた…'}</h2>
     <div class="res-grid"><span>手数</span><b>${s.turn}</b><span>与えた</span><b>${s.stats.dealt}</b><span>受けた</span><b>${s.stats.taken}</b>
     <span>範囲をよけた</span><b>${s.stats.areas ? `${s.stats.areas - s.stats.areaHits} / ${s.stats.areas}` : '-'}</b></div>
-    ${win ? `<p>HP +${heal}</p>` : ''}
-    <button class="btn primary big" data-act="afterBattle">${win ? '次へ<span class="kbd">（Enter）</span>' : '結果へ'}</button></div></div>`;
+    ${after}
+    <button class="btn primary big" data-act="afterBattle">${win ? '次へ' : '結果へ'}${K('（Space・Enter）')}</button></div></div>`;
 }
 
 // ── 戦いの行動と演出 ──
@@ -510,6 +624,15 @@ function doAct(a) {
   if (r.s.over) {
     setTimeout(() => { S.ui.result = r.s.over; drawResult(); (r.s.over === 'win' ? SFX.win : SFX.lose)(); }, 650);
   }
+}
+function castBest() {
+  const b = bestSlot(S.battle);
+  if (b >= 0) doAct(String(b + 1)); else SFX.blocked();
+}
+function nextTarget() {
+  const s = S.battle;
+  if (!s || s.over) return;
+  for (let j = 1; j < s.enemies.length; j++) { const t = (s.target + j) % s.enemies.length; if (s.enemies[t].hp > 0) { doAct('xyz'[t]); break; } }
 }
 
 function cellEl(i) { return document.querySelector(`#board [data-cell="${i}"]`); }
@@ -555,6 +678,7 @@ function effects(ev) {
       case 'dmg': floatAt(document.getElementById('enemy-' + e.e), `−${e.dmg}${e.absorbed ? `<small>盾 ${e.absorbed}</small>` : ''}`, 'f-dmg'); shake('enemy-' + e.e); break;
       case 'delay': floatAt(document.getElementById('enemy-' + e.e), `遅れた +${e.by}`, 'f-delay'); break;
       case 'eguard': floatAt(document.getElementById('enemy-' + e.e), `盾 +${e.gain}`, 'f-block'); SFX.block(); break;
+      case 'eheal': if (e.amt > 0) floatAt(document.getElementById('enemy-' + e.e), `+${e.amt}`, 'f-heal'); break;
       case 'hurt': if (e.dmg > 0) { floatAt(me(), `−${e.dmg}`, 'f-hurt'); SFX.hurt(); shake('board'); } if (e.absorbed) floatAt(me(), `盾 ${e.absorbed}`, 'f-block'); break;
       case 'heal': if (e.amt > 0) { floatAt(me(), `+${e.amt}`, 'f-heal'); SFX.heal(); } break;
       case 'block': if (e.gain > 0) { floatAt(me(), `盾 +${e.gain}`, 'f-block'); SFX.block(); } break;
@@ -581,54 +705,93 @@ function logText(ev) {
     if (e.t === 'fire') out.push('炎が置かれた');
     if (e.t === 'rock') out.push('岩が置かれた');
     if (e.t === 'eguard') out.push(`敵が守った ${e.gain}`);
+    if (e.t === 'eheal') out.push(`敵が治した ${e.amt}`);
   }
   return out.join('　');
 }
 
+// 冒険が終わったら：回数を数え、解禁を1つ進め、やり遂げたら床を挑戦に残す
+function endRun(run) {
+  S.meta.runs++;
+  S.ui.newUnlock = null;
+  if (S.meta.unlocked < META_ORDER.length) { S.ui.newUnlock = META_ORDER[S.meta.unlocked]; S.meta.unlocked++; }
+  if (run.result === 'clear') {
+    S.meta.clears++;
+    S.meta.builds.unshift(buildOf(run));
+    S.meta.builds = S.meta.builds.slice(0, MAX_BUILDS);
+    S.ch = { bi: 0, lv: 1, sel: [], selInit: false };
+  }
+}
+
 function afterBattle() {
-  const res = S.ui.result;
+  if (S.mode === 'challenge') {
+    const b = S.meta.builds[S.ch.bi];
+    if (S.ui.result === 'win' && b) { b.best = Math.max(b.best || 0, S.ch.lv); S.ch.lv++; }
+    S.battle = null; S.blog = ''; S.ui.result = null;
+    save();
+    render();
+    return;
+  }
   S.run = finishBattle(S.run, S.battle);
+  if (['over', 'end'].includes(S.run.phase)) endRun(S.run);
   S.battle = null;
   S.blog = '';
   S.ui.result = null;
   S.ui.sel = []; S.ui.selInit = false;
   S.ui.ghost = null;
   S.ui.rot = 0;
+  S.ui.focus = null;
   save();
-  if (res !== 'win') { render(); return; }
   render();
 }
 
-// ── 入力 ──
-function newRun() {
-  S.run = createRun();
-  S.battle = null; S.blog = ''; S.ui.sel = []; S.ui.selInit = false; S.ui.ghost = null; S.ui.rot = 0; S.ui.result = null; S.ui.casted = false;
+// ── 入力：押す・選ぶ ──
+function readSeedInput() {
+  const el = document.getElementById('seed');
+  if (el) S.seedText = normalizeSeed(el.value) || randomSeedText();
+}
+function newRun(seed) {
+  S.mode = 'run';
+  S.run = createRun(seed || S.seedText, { unlocked: S.meta.unlocked });
+  S.seedText = randomSeedText();
+  S.battle = null; S.blog = ''; S.ui.sel = []; S.ui.selInit = false; S.ui.ghost = null; S.ui.rot = 0; S.ui.result = null; S.ui.casted = false; S.ui.focus = null; S.ui.newUnlock = null;
   S.screen = 'run';
   save();
   render();
 }
 
-function onAction(a, el) {
+function onAction(a) {
   SFX.click();
   switch (a) {
     case 'new':
       // 途中の冒険があるときは、1回目は確かめるだけ
-      if (S.screen === 'title' && hasSave() && !S.ui.confirmNew) { S.ui.confirmNew = true; render(); break; }
+      if (S.screen === 'title') {
+        readSeedInput();
+        if (hasSave() && !S.ui.confirmNew) { S.ui.confirmNew = true; render(); break; }
+      }
       S.ui.confirmNew = false;
-      newRun();
+      newRun(S.screen === 'title' ? S.seedText : randomSeedText());
       break;
-    case 'continue': if (loadRun()) { S.screen = 'run'; render(); } else newRun(); break;
-    case 'help': S.screen = 'help'; render(); break;
-    case 'title': S.screen = 'title'; S.ui.showSettings = false; render(); break;
-    case 'settings': S.ui.showSettings = true; render(); break;
-    case 'closeSettings': S.ui.showSettings = false; save(); render(); break;
-    case 'quit': S.ui.showSettings = false; save(); S.screen = 'title'; render(); break;
+    case 'retry': newRun(S.run.seedText); break;
+    case 'newSeed': S.seedText = randomSeedText(); render(); break;
+    case 'continue': if (loadRun()) { S.screen = 'run'; S.ui.focus = null; render(); } else newRun(); break;
+    case 'help': S.screen = 'help'; S.ui.focus = null; render(); break;
+    case 'challenge':
+      S.screen = 'challenge'; S.mode = 'challenge'; S.battle = null; S.ui.focus = null;
+      if (S.ch.bi >= S.meta.builds.length) S.ch = { bi: 0, lv: 1, sel: [], selInit: false };
+      if (S.meta.builds[S.ch.bi]) S.ch.lv = (S.meta.builds[S.ch.bi].best || 0) + 1; // まだ勝っていない一番下の階から
+      render(); break;
+    case 'title': S.screen = 'title'; S.mode = 'run'; S.battle = null; S.ui.result = null; S.ui.showSettings = false; S.ui.focus = null; render(); break;
+    case 'settings': S.ui.showSettings = true; S.ui.focus = null; render(); break;
+    case 'closeSettings': S.ui.showSettings = false; S.ui.focus = null; save(); render(); break;
+    case 'quit': S.ui.showSettings = false; save(); S.screen = 'title'; S.mode = 'run'; S.battle = null; S.ui.result = null; S.ui.focus = null; render(); break;
     case 'reroll': S.run = reroll(S.run); save(); render(); break;
     case 'rotate': S.ui.rot++; render(); break;
     case 'placeHere': doPlace(); break;
     case 'backPick': S.run = backToPick(S.run); S.ui.ghost = null; save(); render(); break;
     case 'skipPlace': S.run = skipPlace(S.run); S.ui.ghost = null; save(); render(); break;
     case 'fight': startFight(); break;
+    case 'chFight': startChallenge(); break;
     case 'sweep': doAct('_'); break;
     case 'afterBattle': afterBattle(); break;
     default: break;
@@ -638,16 +801,17 @@ function onAction(a, el) {
 function doPlace() {
   const g = ghostFor(S.run);
   if (!g) return;
-  S.run = place(S.run, S.ui.rot, g.ax, g.ay);
+  S.run = place(S.run, g.rot, g.ax, g.ay);
   S.ui.ghost = null;
   S.ui.rot = 0;
+  S.ui.focus = null;
   SFX.place();
   save();
   render();
 }
 
 function startFight() {
-  if (!S.ui.sel.length) return;
+  if (!S.ui.sel.length || S.run.phase !== 'loadout') return;
   S.run = startBattle(setLoadout(S.run, S.ui.sel));
   const setup = battleSetup(S.run);
   S.brules = setup.rules;
@@ -655,65 +819,119 @@ function startFight() {
   S.blog = '';
   S.ui.result = null;
   S.ui.sel = []; S.ui.selInit = false;
+  S.ui.focus = null;
   save();
   render();
 }
 
-app.addEventListener('click', (e) => {
-  unlock();
-  const t = e.target.closest('[data-act],[data-pick],[data-toggle],[data-cast],[data-target],[data-move],[data-cell]');
-  if (!t || t.disabled) return;
-  if (t.dataset.act) { onAction(t.dataset.act, t); t.blur(); return; }
+function startChallenge() {
+  const b = S.meta.builds[S.ch.bi];
+  if (!b || !S.ch.sel.length) return;
+  S.mode = 'challenge';
+  S.battle = createBattle(challengeSetup(b, S.ch.lv, S.ch.sel, ruleSettings()));
+  S.blog = '';
+  S.ui.result = null;
+  S.ui.casted = true;
+  S.ui.focus = null;
+  render();
+}
+
+function toggleSel(list, id, k) {
+  if (list.includes(id)) return list.filter((x) => x !== id);
+  if (list.length < k) return [...list, id];
+  return [...list.slice(1), id];
+}
+
+function onPress(t) {
+  if (t.dataset.act) { onAction(t.dataset.act); return; }
   const p = S.run && S.run.phase;
+  if (t.dataset.build !== undefined) { S.ch = { bi: Number(t.dataset.build), lv: (S.meta.builds[Number(t.dataset.build)].best || 0) + 1, sel: [], selInit: false }; SFX.click(); render(); return; }
+  if (t.dataset.lv !== undefined) { S.ch.lv = Number(t.dataset.lv); SFX.click(); render(); return; }
+  if (t.dataset.enc !== undefined) { S.run = chooseEncounter(S.run, Number(t.dataset.enc)); SFX.click(); save(); render(); return; }
   if (t.dataset.pick !== undefined) {
     const i = Number(t.dataset.pick);
     SFX.click();
-    if (p === 'pickTile') { S.run = chooseTile(S.run, i); S.ui.ghost = [2, 2]; S.ui.rot = 0; S.ui.lastHover = null; }
+    if (p === 'pickStart') S.run = chooseStart(S.run, i);
+    else if (p === 'pickTile') { S.run = chooseTile(S.run, i); S.ui.ghost = [2, 2]; S.ui.rot = 0; S.ui.lastHover = null; }
     else if (p === 'pickSkill') S.run = chooseSkill(S.run, i);
     else if (p === 'pickRelic') S.run = chooseRelic(S.run, i);
+    S.ui.focus = null;
     save();
     render();
     return;
   }
   if (t.dataset.toggle) {
     const id = t.dataset.toggle;
-    const k = slots(S.run);
-    if (S.ui.sel.includes(id)) S.ui.sel = S.ui.sel.filter((x) => x !== id);
-    else if (S.ui.sel.length < k) S.ui.sel.push(id);
-    else { S.ui.sel.shift(); S.ui.sel.push(id); }
+    if (S.screen === 'challenge') S.ch.sel = toggleSel(S.ch.sel, id, challengeSlots(S.meta.builds[S.ch.bi]));
+    else S.ui.sel = toggleSel(S.ui.sel, id, slots(S.run));
     SFX.click();
     render();
     return;
   }
-  if (t.dataset.cast !== undefined) { doAct(String(Number(t.dataset.cast) + 1)); t.blur(); return; }
-  if (t.dataset.target !== undefined) { const k = Number(t.dataset.target); if (S.battle && k !== S.battle.target) doAct('xyz'[k]); t.blur(); return; }
-  if (t.dataset.move) { doAct(t.dataset.move); t.blur(); return; }
+  if (t.dataset.cast !== undefined) { doAct(String(Number(t.dataset.cast) + 1)); return; }
+  if (t.dataset.target !== undefined) { const k = Number(t.dataset.target); if (S.battle && k !== S.battle.target) doAct('xyz'[k]); return; }
+  if (t.dataset.move) { doAct(t.dataset.move); return; }
   if (t.dataset.cell !== undefined) {
     const i = Number(t.dataset.cell);
-    if (p === 'battle' && S.battle) {
+    if (S.battle && !S.ui.result) {
       const d = dirBetween(S.battle.pos, i);
       if (d) doAct(d);
-    } else if (p === 'place') {
+    } else if (p === 'place' && S.screen === 'run') {
       const g = ghostFor(S.run);
       if (g && g.cells.includes(i)) doPlace();
       else { S.ui.ghost = [xOf(i), yOf(i)]; render(); }
     }
   }
+}
+
+const PRESSABLE = '[data-act],[data-pick],[data-toggle],[data-cast],[data-target],[data-move],[data-cell],[data-enc],[data-build],[data-lv]';
+app.addEventListener('click', (e) => {
+  unlock();
+  const t = e.target.closest(PRESSABLE);
+  if (!t || t.disabled) return;
+  if (t.matches('.modal-wrap') && e.target !== t) return; // 設定の外側を押したときだけ閉じる
+  onPress(t);
+  if (t.blur) t.blur();
 });
+
+// 右クリック：戦いでは一番強い技を放つ、置くときは回す、結果では次へ
+app.addEventListener('contextmenu', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  e.preventDefault();
+  unlock();
+  if (S.ui.showSettings) return;
+  if (S.battle) { if (S.ui.result) afterBattle(); else castBest(); return; }
+  if (S.screen === 'run' && S.run.phase === 'place') { S.ui.rot++; render(); }
+});
+
+// ホイール：戦いでは狙う敵を変える、置くときは回す
+let wheelAt = 0;
+app.addEventListener('wheel', (e) => {
+  const inBattle = S.battle && !S.ui.result && !S.ui.showSettings && S.battle.enemies.filter((x) => x.hp > 0).length > 1;
+  const placing = S.screen === 'run' && S.run && S.run.phase === 'place' && !S.ui.showSettings;
+  if (!inBattle && !placing) return;
+  if (!e.target.closest('.board, .enemies, .place-wrap')) return;
+  e.preventDefault();
+  const now = performance.now();
+  if (now - wheelAt < 180) return;
+  wheelAt = now;
+  if (inBattle) nextTarget();
+  else { S.ui.rot += e.deltaY > 0 ? 1 : -1; render(); }
+}, { passive: false });
 
 // マウスを乗せたときだけ追う（タッチでは押した時だけ動く。1回のタップで置かれないように）
 app.addEventListener('pointerover', (e) => {
   if (e.pointerType !== 'mouse') return;
   const p = S.run && S.run.phase;
-  if (p === 'place') {
+  if (S.screen === 'run' && p === 'place') {
     const c = e.target.closest('[data-cell]');
     if (!c) return;
     const i = Number(c.dataset.cell);
-    // 描き直したあとも同じマスの上なら動かさない（R や矢印で動かした位置を守る）
+    // 描き直したあとも同じマスの上なら動かさない（キーで動かした位置を守る）
     if (S.ui.lastHover === i) return;
     S.ui.lastHover = i;
     if (!S.ui.ghost || S.ui.ghost[0] !== xOf(i) || S.ui.ghost[1] !== yOf(i)) { S.ui.ghost = [xOf(i), yOf(i)]; render(); }
-  } else if (p === 'battle' && S.battle) {
+  } else if (S.battle) {
     const c = e.target.closest('[data-cast]');
     const v = c ? Number(c.dataset.cast) : -1;
     if (v !== S.ui.hoverSlot) { S.ui.hoverSlot = v; drawBoard(S.battle); }
@@ -728,35 +946,148 @@ app.addEventListener('input', (e) => {
   save();
 });
 
+// ── キーで選ぶ（WASD・矢印で印を動かし、Space・Enter で押す）──
+const NAV = '[data-act]:not(.modal-wrap),[data-pick],[data-toggle],[data-enc],[data-build],[data-lv],[data-set]';
+function navItems() {
+  const root = S.ui.showSettings ? app.querySelector('.modal') : (S.ui.result ? document.getElementById('result') : app);
+  if (!root) return [];
+  return [...root.querySelectorAll(NAV)].filter((el) => !el.disabled && el.offsetParent !== null);
+}
+function navKey(el) {
+  const d = el.dataset;
+  for (const k of ['act', 'pick', 'toggle', 'enc', 'build', 'lv', 'set']) if (d[k] !== undefined) return k + ':' + d[k];
+  return '';
+}
+function focusedEl() {
+  if (!S.ui.focus) return null;
+  return navItems().find((el) => navKey(el) === S.ui.focus) || null;
+}
+function showFocus() {
+  app.querySelectorAll('.kfocus').forEach((el) => el.classList.remove('kfocus'));
+  const el = focusedEl();
+  if (el) { el.classList.add('kfocus'); el.scrollIntoView({ block: 'nearest' }); }
+}
+function moveFocus(dx, dy) {
+  const items = navItems();
+  if (!items.length) return;
+  const cur = focusedEl();
+  if (!cur) {
+    // 最初の印は、画面の中の札 → 主なボタン → 上の帯以外 の順（歯車には付けない）
+    const inMain = items.filter((el) => !el.closest('.top'));
+    const first = inMain.find((el) => el.matches('[data-pick],[data-toggle],[data-enc],[data-build]'))
+      || inMain.find((el) => el.classList.contains('primary')) || inMain[0] || items[0];
+    S.ui.focus = navKey(first);
+    showFocus();
+    return;
+  }
+  const a = cur.getBoundingClientRect();
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bs = Infinity;
+  for (const el of items) {
+    if (el === cur) continue;
+    const b = el.getBoundingClientRect();
+    const vx = b.left + b.width / 2 - ax, vy = b.top + b.height / 2 - ay;
+    const along = vx * dx + vy * dy;
+    if (along <= 4) continue;
+    const side = Math.abs(vx * dy) + Math.abs(vy * dx);
+    const sc = along + side * 2.5;
+    if (sc < bs) { bs = sc; best = el; }
+  }
+  if (best) { S.ui.focus = navKey(best); SFX.click(); showFocus(); }
+}
+function pressFocus() {
+  const el = focusedEl();
+  if (!el) return false;
+  if (el.dataset.set !== undefined) {
+    if (el.type === 'checkbox') { el.checked = !el.checked; el.dispatchEvent(new Event('input', { bubbles: true })); }
+    return true;
+  }
+  onPress(el);
+  return true;
+}
+
+const DIR = { w: 'W', arrowup: 'W', a: 'A', arrowleft: 'A', s: 'S', arrowdown: 'S', d: 'D', arrowright: 'D' };
+const VEC = { W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'range') {
+    if (e.key === 'Enter' && e.target.id === 'seed') { e.preventDefault(); onAction('new'); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   unlock();
-  const k = e.key;
-  const p = S.run && S.screen === 'run' ? S.run.phase : null;
-  if (S.ui.showSettings) { if (k === 'Escape') onAction('closeSettings'); return; }
-  if (p === 'battle') {
-    if (S.ui.result) { if (k === 'Enter' || k === ' ') { e.preventDefault(); afterBattle(); } return; }
-    const dir = { w: 'W', W: 'W', ArrowUp: 'W', a: 'A', A: 'A', ArrowLeft: 'A', s: 'S', S: 'S', ArrowDown: 'S', d: 'D', D: 'D', ArrowRight: 'D' }[k];
-    if (dir) { e.preventDefault(); doAct(dir); return; }
-    if (k >= '1' && k <= '4') { doAct(k); return; }
-    if (k === ' ') { e.preventDefault(); const b = bestSlot(S.battle); if (b >= 0) doAct(String(b + 1)); else SFX.blocked(); return; }
-    if (k === 'Tab') {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
+  const dir = DIR[k];
+  const ok = k === ' ' || k === 'enter';
+  // 設定：Esc で開け閉め。開いている間は中だけを選ぶ
+  if (k === 'escape') {
+    e.preventDefault();
+    if (S.ui.showSettings) onAction('closeSettings');
+    else if (S.screen === 'help') onAction('title');
+    else onAction('settings');
+    return;
+  }
+  if (S.ui.showSettings) {
+    const f = focusedEl();
+    if (f && f.type === 'range' && (k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright')) {
       e.preventDefault();
-      const s = S.battle;
-      for (let j = 1; j < s.enemies.length; j++) { const t = (s.target + j) % s.enemies.length; if (s.enemies[t].hp > 0) { doAct('xyz'[t]); break; } }
+      f.value = Number(f.value) + (k === 'a' || k === 'arrowleft' ? -5 : 5);
+      f.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
-    if (k === 'e' || k === 'E') { doAct('_'); return; }
-  } else if (p === 'place') {
+    if (dir) { e.preventDefault(); moveFocus(...VEC[dir]); return; }
+    if (ok) { e.preventDefault(); pressFocus(); }
+    return;
+  }
+
+  // 戦い
+  if (S.battle && (S.screen === 'challenge' || (S.screen === 'run' && S.run.phase === 'battle'))) {
+    if (S.ui.result) { if (ok || k === 'f') { e.preventDefault(); afterBattle(); } return; }
+    if (dir) { e.preventDefault(); doAct(dir); return; }
+    if (k >= '1' && k <= '4') { doAct(k); return; }
+    if (k === ' ' || k === 'enter') { e.preventDefault(); castBest(); return; }
+    if (k === 'tab' || k === 'q') { e.preventDefault(); nextTarget(); return; }
+    if (k === 'e') { doAct('_'); return; }
+    return;
+  }
+
+  const p = S.screen === 'run' && S.run ? S.run.phase : null;
+  // 効果マスを置く
+  if (p === 'place') {
     const g = S.ui.ghost || [2, 2];
-    const mv = { ArrowUp: [0, 1], w: [0, 1], ArrowDown: [0, -1], s: [0, -1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
-    if (mv) { e.preventDefault(); S.ui.ghost = [Math.max(0, Math.min(N - 1, g[0] + mv[0])), Math.max(0, Math.min(N - 1, g[1] + mv[1]))]; render(); return; }
-    if (k === 'r' || k === 'R') { S.ui.rot++; render(); return; }
-    if (k === 'Enter') { e.preventDefault(); if (!S.ui.ghost) S.ui.ghost = [2, 2]; doPlace(); return; }
-  } else if (p === 'loadout') {
-    if (k === 'Enter') { e.preventDefault(); startFight(); }
-  } else if (['pickTile', 'pickSkill', 'pickRelic'].includes(p)) {
-    if (k >= '1' && k <= '3') { const b = app.querySelector(`[data-pick="${Number(k) - 1}"]`); if (b) b.click(); }
+    if (dir) {
+      e.preventDefault();
+      const [vx, vy] = VEC[dir];
+      S.ui.ghost = [Math.max(0, Math.min(N - 1, g[0] + vx)), Math.max(0, Math.min(N - 1, g[1] - vy))];
+      render();
+      return;
+    }
+    if (k === 'q') { S.ui.rot--; render(); return; }
+    if (k === 'e' || k === 'r') { S.ui.rot++; render(); return; }
+    if (ok) { e.preventDefault(); if (!S.ui.ghost) S.ui.ghost = [2, 2]; doPlace(); return; }
+    if (k === 'x' || k === 'backspace') { onAction('backPick'); return; }
+    if (k === 'z') { onAction('skipPlace'); return; }
+    return;
+  }
+
+  // ほかの画面：数字で直に選ぶ・R で引き直す・F で戦いへ・WASD で選んで Space
+  if (['pickStart', 'pickTile', 'pickSkill', 'pickRelic'].includes(p)) {
+    if (k >= '1' && k <= '3') { const b = app.querySelector(`[data-pick="${Number(k) - 1}"]`); if (b) onPress(b); return; }
+    if (k === 'r') { onAction('reroll'); return; }
+  }
+  if (p === 'loadout' || S.screen === 'challenge') {
+    if (k >= '1' && k <= '9') { const b = app.querySelectorAll('[data-toggle]')[Number(k) - 1]; if (b) onPress(b); return; }
+    if (k === 'f') { onAction(p === 'loadout' ? 'fight' : 'chFight'); return; }
+    if (k === 'tab' && p === 'loadout' && !isBoss(S.run)) { e.preventDefault(); S.run = chooseEncounter(S.run, 1 - S.run.enc); save(); render(); return; }
+  }
+  if (dir) { e.preventDefault(); moveFocus(...VEC[dir]); return; }
+  if (ok) {
+    e.preventDefault();
+    if (pressFocus()) return;
+    // 印がないときの Enter・Space は、その画面の主なボタン
+    if (p === 'loadout') onAction('fight');
+    else if (S.screen === 'challenge') onAction('chFight');
+    else { const pr = app.querySelector('.btn.primary:not(:disabled)'); if (pr) onPress(pr); }
   }
 });
 

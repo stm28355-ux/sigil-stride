@@ -1,6 +1,6 @@
 // 冒険を最初から最後まで、ボットで通して測る。node tools/runsim.mjs [--bot careful] [--seeds 30]
 // 決め方：効果マスは力＞盾＞時＞癒 の順で選び、真ん中寄りの空いた所に置く。持ち込む技は、組み合わせを全部ボットで試して一番よい物（人が敵を見て選ぶ代わり）。
-import { createRun, chooseTile, place, placeCells, setLoadout, startBattle, finishBattle, currentEnemies, chooseSkill, chooseRelic, slots, battleRules, isBoss } from '../src/core/run.js';
+import { createRun, chooseStart, chooseEncounter, chooseTile, place, placeCells, setLoadout, startBattle, skipPlace, finishBattle, currentEnemies, chooseSkill, chooseRelic, slots, battleRules, isBoss } from '../src/core/run.js';
 import { createBattle } from '../src/core/battle.js';
 import { playBattle } from '../src/bots/bots.js';
 import { PIECES } from '../src/data/tiles.js';
@@ -14,7 +14,10 @@ const rules = JSON.parse(opt('rules', '{}'));
 const pick = opt('pick', 'best'); // best＝全部試して一番（後から知っている選び方）／first＝技の並びの初めから（覚えた技は先頭に）
 
 const W = Array.from({ length: CELLS }, (_, i) => 3 - Math.max(Math.abs(xOf(i) - 2), Math.abs(yOf(i) - 2)));
-const PREF = { power: 0, guard: 1, slow: 2, mend: 3 };
+// 効果マスの好み（--pref mend,power,guard,slow で変える。--no mend でその種類を取らない）
+const PREF = Object.fromEntries(opt('pref', 'power,guard,slow,mend').split(',').map((k, i) => [k, i]));
+const NO = opt('no', '').split(',').filter(Boolean);
+const unlocked = Number(opt('unlocked', 0));
 
 function bestPlace(r) {
   let best = null;
@@ -36,18 +39,23 @@ function combos(pool, k) {
 
 const stages = new Map();
 let finished = 0;
+let healTiles = 0;
 const deaths = {};
 for (let seed = 1; seed <= seeds; seed++) {
-  let r = createRun(seed * 7919);
+  let r = createRun('S' + seed, { unlocked });
   let stage = 0;
   for (let guard = 0; guard < 200 && !['end', 'over'].includes(r.phase); guard++) {
-    if (r.phase === 'pickTile') {
-      const order = r.offer.map((id, i) => [PREF[PIECES[id].t], i]).sort((a, b) => a[0] - b[0]);
+    if (r.phase === 'pickStart') r = chooseStart(r, 0);
+    else if (r.phase === 'pickTile') {
+      const order = r.offer.map((id, i) => [PREF[PIECES[id].t], i]).filter(([, i]) => !NO.includes(PIECES[r.offer[i]].t)).sort((a, b) => a[0] - b[0]);
+      if (!order.length) { r = { ...r, phase: 'place', piece: r.offer[0] }; r = skipPlace(r); continue; }
       r = chooseTile(r, order[0][1]);
     } else if (r.phase === 'place') {
       const b = bestPlace(r);
       r = place(r, b.rot, b.x, b.y);
     } else if (r.phase === 'loadout') {
+      // 戦いの候補は、はじめの方（人は好みで選ぶので、ボットは片寄らないよう番号 0）
+      r = chooseEncounter(r, 0);
       const enemies = currentEnemies(r);
       let best = null;
       const fixed = [...r.pool.slice(4), ...r.pool.slice(0, 4)].slice(0, slots(r));
@@ -57,7 +65,7 @@ for (let seed = 1; seed <= seeds; seed++) {
         const v = (s.over === 'win' ? 1000 : 0) + s.hp * 10 - s.turn;
         if (!best || v > best.v) best = { v, sk, s };
       }
-      const name = `${r.chapter + 1}-${isBoss(r) ? 'B' : r.step + 1} ${enemies.join('+')}`;
+      const name = `${r.chapter + 1}-${isBoss(r) ? 'B' : 'n'} ${enemies.join('+')}`;
       const st = stages.get(name) || { name, n: 0, win: 0, turns: [], taken: [], hpAfter: [], areas: 0, hits: 0, skills: {} };
       const s = best.s;
       st.n++;
@@ -76,11 +84,12 @@ for (let seed = 1; seed <= seeds; seed++) {
     else if (r.phase === 'pickRelic') r = chooseRelic(r, 0);
   }
   if (r.phase === 'end') finished++;
+  healTiles += r.tiles.filter((t) => t && t.t === 'mend').length;
 }
 
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 console.log(`選び方 ${pick}・ボット ${bot}・${seeds} 回・決まり ${JSON.stringify(rules)}`);
-console.log(`最後まで行けた ${finished}/${seeds}　倒れた所 ${JSON.stringify(deaths)}`);
+console.log(`最後まで行けた ${finished}/${seeds}　倒れた所 ${JSON.stringify(deaths)}　終わりの床の癒マス 平均 ${(healTiles / seeds).toFixed(1)}`);
 console.log('| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |');
 console.log('|---|---|---|---|---|---|---|---|');
 for (const st of stages.values()) {

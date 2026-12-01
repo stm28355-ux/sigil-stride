@@ -1,10 +1,12 @@
-// 1回の冒険の流れ。状態はただのデータ（保存できる）。運はもらう物の候補だけで、種と引いた回数から決まる。
-// 流れ：pickTile → place → loadout → battle → （勝ち）pickTile → place → … ボス → pickSkill → pickRelic → 次の章の loadout
+// 1回の冒険の流れ。状態はただのデータ（保存できる）。運はもらう物と戦いの候補だけで、種と引いた回数から決まる。
+// 流れ：pickStart（始めの技）→ pickTile → place → loadout（戦いを2つから選び、技を選ぶ）→ battle → （勝ち）pickTile → …
+//   → ボス → pickSkill → pickRelic → 次の章の pickTile … 第3章のボスに勝つと end（clear）
 import { CELLS, cellsFromArt, pieceCells } from './board.js';
-import { CHAPTERS, RUN } from '../data/chapters.js';
+import { CHAPTERS, RUN, BATTLES_PER_CHAPTER, CHALLENGE } from '../data/chapters.js';
 import { START_SKILLS, UNLOCK_SKILLS } from '../data/skills.js';
 import { PIECES } from '../data/tiles.js';
-import { RELICS } from '../data/relics.js';
+import { RELICS, START_RELICS } from '../data/relics.js';
+import { META_ORDER } from '../data/meta.js';
 
 function rand(seed, n) {
   let a = (seed + Math.imul(n + 1, 0x9e3779b9)) | 0;
@@ -12,6 +14,23 @@ function rand(seed, n) {
   let t = Math.imul(a ^ (a >>> 15), 1 | a);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// ── 種：人が読める文字（英大文字と数字）。同じ種なら同じ候補が出る ──
+const SEED_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function normalizeSeed(text) {
+  return String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+}
+export function seedNumber(text) {
+  const t = normalizeSeed(text);
+  let h = 2166136261;
+  for (const c of t) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h | 0;
+}
+export function randomSeedText(rnd = Math.random) {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += SEED_CHARS[Math.floor(rnd() * SEED_CHARS.length)];
+  return s;
 }
 
 // 重ならない k 個を引く（run.draws を進める）
@@ -25,10 +44,21 @@ function drawFrom(run, list, k) {
   return out;
 }
 
-export function createRun(seed = (Date.now() % 1e9) | 0) {
+// 冒険の外で解禁した物（meta.unlocked＝META_ORDER の何個目まで）
+export function unlockedLists(unlocked = 0) {
+  const skills = UNLOCK_SKILLS.slice();
+  const relics = START_RELICS.slice();
+  for (const m of META_ORDER.slice(0, unlocked)) (m.k === 'skill' ? skills : relics).push(m.id);
+  return { skills, relics };
+}
+
+export function createRun(seedText = randomSeedText(), meta = {}) {
+  const st = normalizeSeed(seedText) || 'A';
+  const un = unlockedLists(meta.unlocked || 0);
   const run = {
-    v: 1,
-    seed,
+    v: 2,
+    seedText: st,
+    seed: seedNumber(st),
     draws: 0,
     chapter: 0,
     step: 0, // 章の中の何番目（0〜2 がふつう、3 がボス）
@@ -39,17 +69,27 @@ export function createRun(seed = (Date.now() % 1e9) | 0) {
     relics: [],
     rerolls: RUN.rerolls,
     loadout: START_SKILLS.slice(0, RUN.slots),
-    phase: 'pickTile',
+    phase: 'pickStart',
     offer: [],
     piece: null,
     won: 0,
     result: null,
+    unSkills: un.skills,
+    unRelics: un.relics,
+    bosses: [],
+    used: [], // この章で戦った候補（番号）
+    choices: [], // 今の戦いの候補（番号 2つ）
+    enc: 0, // 選んだ候補
   };
-  run.offer = offerTiles(run);
+  run.bosses = CHAPTERS.map((ch) => Math.floor(rand(run.seed, run.draws++) * ch.bosses.length));
+  run.offer = offerSkills(run);
   return run;
 }
 
-const clone = (r) => ({ ...r, tiles: r.tiles.slice(), pool: r.pool.slice(), relics: r.relics.slice(), loadout: r.loadout.slice(), offer: r.offer.slice() });
+const clone = (r) => ({
+  ...r, tiles: r.tiles.slice(), pool: r.pool.slice(), relics: r.relics.slice(), loadout: r.loadout.slice(), offer: r.offer.slice(),
+  used: r.used.slice(), choices: r.choices.slice(),
+});
 
 function offerTiles(run) {
   // 最初は力を1つ必ず入れる（はじめて置く物を分かりやすく）
@@ -65,26 +105,47 @@ export function slots(run) {
   return RUN.slots + run.relics.reduce((a, k) => a + (RELICS[k].fx.slots ? RELICS[k].fx.slots - RUN.slots : 0), 0);
 }
 
-// 戦いの決まり（レリックと設定を重ねる）
+// 戦いの決まり（設定に秘宝を重ねる）
 export function battleRules(run, settings = {}) {
   const r = { ...settings };
   for (const k of run.relics) {
     const fx = { ...RELICS[k].fx };
     delete fx.slots;
+    delete fx.maxHp;
     Object.assign(r, fx);
   }
   return r;
 }
 
-export function currentEnemies(run) {
+export const isBoss = (run) => run.step >= BATTLES_PER_CHAPTER;
+
+// 戦いの候補を2つ出す（章の候補から、まだ戦っていない物）
+function offerBattles(run) {
+  const ch = CHAPTERS[run.chapter];
+  const rest = ch.pool.map((_, i) => i).filter((i) => !run.used.includes(i));
+  return drawFrom(run, rest, 2);
+}
+
+export function encounterOf(run, i) {
   const ch = CHAPTERS[run.chapter];
   if (!ch) return null;
-  if (run.step < ch.battles.length) return ch.battles[run.step];
-  return ch.boss;
+  if (isBoss(run)) return ch.bosses[run.bosses[run.chapter]];
+  return ch.pool[run.choices[i]];
 }
-export const isBoss = (run) => run.step >= CHAPTERS[run.chapter].battles.length;
+export function currentEnemies(run) {
+  return encounterOf(run, run.enc);
+}
 
 // ── 選ぶ・置く ──
+export function chooseStart(run, i) {
+  if (run.phase !== 'pickStart' || !run.offer[i]) return run;
+  const n = clone(run);
+  n.pool.push(run.offer[i]);
+  n.phase = 'pickTile';
+  n.offer = offerTiles(n);
+  return n;
+}
+
 export function chooseTile(run, i) {
   if (run.phase !== 'pickTile' || !run.offer[i]) return run;
   const n = clone(run);
@@ -94,11 +155,11 @@ export function chooseTile(run, i) {
 }
 
 export function reroll(run) {
-  if (run.rerolls <= 0 || !['pickTile', 'pickSkill', 'pickRelic'].includes(run.phase)) return run;
+  if (run.rerolls <= 0 || !['pickStart', 'pickTile', 'pickSkill', 'pickRelic'].includes(run.phase)) return run;
   const n = clone(run);
   n.rerolls--;
   if (run.phase === 'pickTile') n.offer = offerTiles(n);
-  if (run.phase === 'pickSkill') n.offer = offerSkills(n);
+  if (run.phase === 'pickStart' || run.phase === 'pickSkill') n.offer = offerSkills(n);
   if (run.phase === 'pickRelic') n.offer = offerRelics(n);
   return n;
 }
@@ -115,16 +176,30 @@ export function place(run, r, ax, ay) {
   const p = PIECES[run.piece];
   for (const i of cells) n.tiles[i] = { t: p.t, v: p.v };
   n.piece = null;
-  n.phase = 'loadout';
-  return n;
+  return toLoadout(n);
 }
 export function skipPlace(run) {
   if (run.phase !== 'place') return run;
-  return { ...clone(run), piece: null, phase: 'loadout' };
+  const n = clone(run);
+  n.piece = null;
+  return toLoadout(n);
 }
 export function backToPick(run) {
   if (run.phase !== 'place') return run;
   return { ...clone(run), piece: null, phase: 'pickTile' };
+}
+
+function toLoadout(n) {
+  n.phase = 'loadout';
+  n.enc = 0;
+  n.choices = isBoss(n) ? [] : offerBattles(n);
+  return n;
+}
+
+// 戦いの候補を選ぶ（ボスは1つだけ）
+export function chooseEncounter(run, i) {
+  if (run.phase !== 'loadout' || isBoss(run) || run.choices[i] === undefined) return run;
+  return { ...clone(run), enc: i };
 }
 
 export function setLoadout(run, list) {
@@ -148,35 +223,33 @@ export function finishBattle(run, battle) {
   }
   n.won++;
   const boss = isBoss(run);
-  n.hp = Math.min(n.maxHp, battle.hp + (boss ? RUN.bossHeal : RUN.restHeal));
+  if (!boss) n.used.push(run.choices[run.enc]);
+  if (boss) n.maxHp += RUN.bossMaxHp;
+  n.hp = Math.min(n.maxHp, battle.hp + (boss ? RUN.bossHeal + RUN.bossMaxHp : RUN.restHeal));
   n.lastHeal = n.hp - battle.hp;
+  n.choices = [];
   if (boss) {
+    if (n.chapter >= CHAPTERS.length - 1) {
+      n.phase = 'end';
+      n.result = 'clear';
+      return n;
+    }
     n.offer = offerSkills(n);
     n.phase = n.offer.length ? 'pickSkill' : 'pickRelic';
     if (n.phase === 'pickRelic') n.offer = offerRelics(n);
     return n;
   }
   n.step++;
-  return advanceOrEnd(n, 'pickTile');
-}
-
-function advanceOrEnd(n, phase) {
-  const ch = CHAPTERS[n.chapter];
-  if (!ch || (n.step >= ch.battles.length && !ch.boss)) {
-    n.phase = 'end';
-    n.result = 'proto'; // 試作はここまで
-    return n;
-  }
-  n.phase = phase;
-  if (phase === 'pickTile') n.offer = offerTiles(n);
+  n.phase = 'pickTile';
+  n.offer = offerTiles(n);
   return n;
 }
 
 function offerSkills(run) {
-  return drawFrom(run, UNLOCK_SKILLS.filter((k) => !run.pool.includes(k)), 3);
+  return drawFrom(run, run.unSkills.filter((k) => !run.pool.includes(k)), 3);
 }
 function offerRelics(run) {
-  return drawFrom(run, Object.keys(RELICS).filter((k) => !run.relics.includes(k)), 3);
+  return drawFrom(run, run.unRelics.filter((k) => !run.relics.includes(k)), 3);
 }
 
 export function chooseSkill(run, i) {
@@ -191,9 +264,36 @@ export function chooseSkill(run, i) {
 export function chooseRelic(run, i) {
   if (run.phase !== 'pickRelic' || !run.offer[i]) return run;
   const n = clone(run);
-  n.relics.push(run.offer[i]);
+  const id = run.offer[i];
+  n.relics.push(id);
+  const up = RELICS[id].fx.maxHp || 0;
+  if (up) { n.maxHp += up; n.hp += up; }
   n.chapter++;
   n.step = 0;
-  n.offer = [];
-  return advanceOrEnd(n, 'pickTile');
+  n.used = [];
+  n.phase = 'pickTile';
+  n.offer = offerTiles(n);
+  return n;
+}
+
+// ── 挑戦：クリアした冒険の床・技・秘宝で、影の印と戦う。階 lv が上がるほど強い ──
+export function buildOf(run) {
+  return { seedText: run.seedText, tiles: run.tiles.slice(), pool: run.pool.slice(), relics: run.relics.slice(), maxHp: run.maxHp, best: 0 };
+}
+export function challengeSetup(build, lv, loadout, settings = {}) {
+  const k = RUN.slots + build.relics.reduce((a, id) => a + (RELICS[id].fx.slots ? RELICS[id].fx.slots - RUN.slots : 0), 0);
+  const rules = battleRules({ relics: build.relics }, settings);
+  rules.enemyHp = 1 + CHALLENGE.hpStep * (lv - 1);
+  rules.enemyDmg = 1 + CHALLENGE.dmgStep * (lv - 1);
+  return {
+    enemies: CHALLENGE.boss.slice(),
+    skills: loadout.filter((x) => build.pool.includes(x)).slice(0, k),
+    tiles: build.tiles,
+    hp: build.maxHp,
+    maxHp: build.maxHp,
+    rules,
+  };
+}
+export function challengeSlots(build) {
+  return slots({ relics: build.relics });
 }

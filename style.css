@@ -302,3 +302,37 @@ h2 small { display: inline; margin-left: 0.8em; }
   .top-m { display: none; }
   :root { --cell: min(17.5vw, 74px); --gap: 4px; }
 }
+
+/* ── 0.2：キーで選ぶ印・種・戦いの候補・挑戦 ── */
+.kfocus { outline: 3px solid #ffd34d !important; outline-offset: 3px; }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+.seed-row { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 14px; font-size: 14px; }
+.seed-row input { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 6px 10px; width: 9em; font: inherit; letter-spacing: 0.12em; text-transform: uppercase; }
+.seed-chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; letter-spacing: 0.06em; }
+.card-key { position: absolute; left: 8px; top: 6px; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+.enc-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.enc-tab { display: flex; align-items: center; gap: 4px; background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; cursor: pointer; font-size: 14px; text-align: left; }
+.enc-tab.on { border-color: var(--sigil-hi); background: #352d6a; }
+.enc-tab .portrait { width: 34px; height: 34px; }
+.enc-por { display: inline-flex; }
+.enemies-pre { display: flex; flex-direction: column; gap: 8px; }
+.unlock { color: #ffe08a; display: flex; gap: 6px; align-items: center; justify-content: center; }
+.ch-wrap { display: grid; grid-template-columns: minmax(240px, 0.9fr) minmax(300px, 1.1fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+.builds { display: flex; flex-direction: column; gap: 8px; }
+.build { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 6px 10px; cursor: pointer; text-align: left; }
+.build.on { border-color: var(--sigil-hi); background: #352d6a; }
+.build span { display: flex; flex-direction: column; gap: 2px; }
+.build small { color: var(--muted); font-size: 12px; }
+.board.static.tiny { --cell: 14px; --gap: 1px; padding: 2px; }
+.board.static.tiny .tile-badge b { display: none; }
+.board.static.tiny .tile-badge .ic { width: 10px; height: 10px; }
+.lv-btns { justify-content: flex-start; margin: 4px 0 10px; }
+.relic-line { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.keys-table { border-collapse: collapse; margin: 6px auto 16px; font-size: 14px; }
+.keys-table th, .keys-table td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.keys-table thead th { background: var(--panel); }
+.modal-wrap { cursor: default; }
+@media (max-width: 860px) {
+  .ch-wrap { grid-template-columns: 1fr; }
+  .keys-table { font-size: 12px; }
+}

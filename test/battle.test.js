@@ -107,13 +107,25 @@ test('炎と岩', () => {
   assert.equal(act(t, 'D').ok, false, '岩には入れない');
 });
 
-test('癒の効果マスは塗っていないマスを塗ったときだけ', () => {
+test('癒の効果マスは形に入ったときに回復（歩いただけでは回復しない）', () => {
   const tiles = tilesWith([[idx(1, 0), { t: 'mend', v: 3 }]]);
   let s = createBattle({ enemies: ['_dummy'], skills: ['thrust'], start: idx(0, 0), tiles, hp: 30 });
-  s = act(s, 'D').s;
+  s = run(s, 'DD').s;
+  assert.equal(s.hp, 30, '塗っただけでは回復しない');
+  assert.equal(castOption(s, 0).heal, 3);
+  s = act(s, '1').s;
   assert.equal(s.hp, 33);
-  s = run(s, 'AD').s;
-  assert.equal(s.hp, 33, '塗ってあるマスに戻っても回復しない');
+});
+
+test('鎌は敵の盾を通す', () => {
+  ENEMIES._guarded = { name: '盾', hp: 99, look: 'slime', cycle: [{ wait: 999, fx: [{ k: 'hit', dmg: 1 }] }] };
+  let s = createBattle({ enemies: ['_guarded'], skills: ['scythe', 'hook'], start: idx(0, 2) });
+  s.enemies[0].block = 10;
+  s = run(s, 'DSSD').s;
+  const r = act(s, '1');
+  assert.ok(r.ok);
+  assert.equal(r.s.enemies[0].block, 10);
+  assert.equal(r.s.enemies[0].hp, 99 - castOption(s, 0).dmg);
 });
 
 test('決まりの切り替え：塗ったマスは通れない・払う', () => {

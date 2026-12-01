@@ -1,0 +1,17 @@
+選び方 best・ボット greedy・20 回・決まり {}
+最後まで行けた 0/20　倒れた所 {"1-n golem+bat":3,"1-B treant":5,"1-B warden":7,"2-B boneking":2,"2-n book+bat":1,"2-n archer+wisp":2}　終わりの床の癒マス 平均 0.0
+| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |
+|---|---|---|---|---|---|---|---|
+| 1-n salamander | 9 | 9 | 16.0・21 | 23.4 | 24.7 | 36% | bolt8 hook6 wall5 hammer3 swirl2 cross1 thrust1 spear1 |
+| 1-n golem+bat | 13 | 10 | 16.6・26 | 23.3 | 22.7 | 23% | bolt10 wall10 hook9 hammer4 thrust3 swirl2 cross1 |
+| 1-n slime+bat | 13 | 13 | 15.7・22 | 15.4 | 29.8 | 93% | hook11 wall10 bolt8 thrust6 fang2 cross1 swirl1 |
+| 1-n shroom | 14 | 14 | 16.6・21 | 5.3 | 36.9 | 73% | hook14 wall10 bolt10 thrust4 swirl4 |
+| 1-n slime | 9 | 9 | 8.8・10 | 5.3 | 32.2 | 100% | wall8 bolt7 hook7 thrust3 ring1 swirl1 |
+| 1-B treant | 6 | 1 | 20.2・37 | 28.0 | 31.0 | 33% | thrust6 hook5 wall5 bolt1 swirl1 |
+| 1-B warden | 11 | 4 | 21.4・44 | 23.1 | 36.8 | 36% | wall9 hook8 thrust6 bolt4 hammer2 cross2 swirl1 fang1 |
+| 2-n archer | 2 | 2 | 12.5・17 | 5.0 | 38.5 | 100% | thrust2 swirl1 cross1 hook1 wall1 |
+| 2-n knight | 2 | 2 | 19.5・22 | 16.0 | 31.5 | 43% | wall2 swirl1 cross1 hook1 fang1 |
+| 2-n book+bat | 3 | 2 | 12.7・15 | 25.0 | 19.5 | 40% | hook3 thrust2 swirl1 bolt1 hammer1 wall1 |
+| 2-B boneking | 2 | 0 | 8.5・10 | 19.5 | 0.0 | 0% | thrust2 hook2 wall2 |
+| 2-n archer+wisp | 3 | 1 | 13.7・20 | 29.0 | 30.0 | 53% | hook3 spear2 bolt1 hammer1 cross1 thrust1 |
+| 2-n wisp+bat | 2 | 2 | 14.0・17 | 7.5 | 32.5 | 100% | hook1 cross1 spear1 thrust1 wall1 ring1 |

@@ -2,13 +2,13 @@
 import { ICONS } from './art.js';
 
 const AIM = {
-  prow: '自分の段', pcol: '自分の列', plus: '自分の段と列', around: '自分のまわり', here: '今いるマス',
+  prow: '自分の行', pcol: '自分の列', plus: '自分の行と列', around: '自分のまわり', here: '今いるマス',
   ring: '外周', center: '内側', corners: '四隅', half: '自分の側の半分', checker: '市松', cells: '決まったマス',
 };
 export function aimName(at) {
   if (!at) return '';
   const [k, arg] = at.split(':');
-  if (k === 'row') return arg.split(',').map((v) => `${Number(v) + 1}段目`).join('・');
+  if (k === 'row') return arg.split(',').map((v) => `${Number(v) + 1}行目`).join('・');
   if (k === 'col') return arg.split(',').map((v) => `${Number(v) + 1}列目`).join('・');
   return AIM[k] || k;
 }
@@ -17,8 +17,8 @@ export function aimName(at) {
 export function fxView(f, mul = 1) {
   const rage = mul > 1 ? ' raged' : '';
   switch (f.k) {
-    case 'hit': return { icon: ICONS.sword(), label: `打つ ${f.dmg * mul}`, cls: 'fx-hit' + rage, tip: 'よけられない' };
-    case 'area': return { icon: ICONS.burst(), label: `範囲 ${f.dmg * mul}`, cls: 'fx-area' + rage, tip: aimName(f.at) };
+    case 'hit': return { icon: ICONS.sword(), label: `打つ ${Math.round(f.dmg * mul)}`, cls: 'fx-hit' + rage, tip: 'よけられない' };
+    case 'area': return { icon: ICONS.burst(), label: `範囲 ${Math.round(f.dmg * mul)}`, cls: 'fx-area' + rage, tip: aimName(f.at) };
     case 'fire': return { icon: ICONS.flame(), label: '炎', cls: 'fx-fire', tip: aimName(f.at) };
     case 'rock': return { icon: ICONS.rock(), label: '岩', cls: 'fx-rock', tip: aimName(f.at) };
     case 'guard': return { icon: ICONS.guardE(), label: `守る ${f.block}`, cls: 'fx-guard', tip: '' };
@@ -28,9 +28,10 @@ export function fxView(f, mul = 1) {
 }
 
 export const PHASE_TITLE = {
+  pickStart: '始めの技を1つ選ぶ',
   pickTile: '効果マスを1つ選ぶ',
   place: '床に置く',
   loadout: '持ち込む技を選ぶ',
   pickSkill: '新しい技を1つ覚える',
-  pickRelic: 'レリックを1つ選ぶ',
+  pickRelic: '秘宝を1つ選ぶ',
 };

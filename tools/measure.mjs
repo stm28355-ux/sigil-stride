@@ -53,8 +53,8 @@ function combos(pool, k) {
 
 const battles = [];
 CHAPTERS.forEach((ch, c) => {
-  ch.battles.forEach((b, i) => battles.push({ name: `${c + 1}-${i + 1} ${b.join("+")}`, enemies: b, ch: c, stage: battles.length }));
-  if (ch.boss) battles.push({ name: `${c + 1}-B ${ch.boss.join("+")}`, enemies: ch.boss, ch: c, stage: battles.length });
+  ch.pool.forEach((b, i) => battles.push({ name: `${c + 1}-${i + 1} ${b.join("+")}`, enemies: b, ch: c, stage: battles.length }));
+  ch.bosses.forEach((b) => battles.push({ name: `${c + 1}-B ${b.join("+")}`, enemies: b, ch: c, stage: battles.length }));
 });
 
 function measure(bt, bot, rules, skills) {

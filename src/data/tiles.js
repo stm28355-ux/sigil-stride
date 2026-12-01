@@ -2,7 +2,7 @@
 export const TILE_TYPES = {
   power: { name: '力', color: '#e0a526', icon: 'bolt', short: '形に入ると 強さ＋' },
   guard: { name: '盾', color: '#3f86d8', icon: 'shield', short: '形に入ると 盾＋' },
-  mend: { name: '癒', color: '#e0679a', icon: 'heart', short: '塗ると 回復' },
+  mend: { name: '癒', color: '#e0679a', icon: 'heart', short: '形に入ると 回復' },
   slow: { name: '時', color: '#8a6ad8', icon: 'hourglass', short: '形に入ると 敵が1手遅れる' },
 };
 
@@ -15,8 +15,8 @@ export const PIECES = {
   guard1: { t: 'guard', art: ['#'], v: 4 },
   guard2: { t: 'guard', art: ['##'], v: 2 },
   guardL: { t: 'guard', art: ['#.', '##'], v: 2 },
-  mend1: { t: 'mend', art: ['#'], v: 3 },
-  mend2: { t: 'mend', art: ['##'], v: 2 },
+  mend1: { t: 'mend', art: ['#'], v: 2 },
+  mend2: { t: 'mend', art: ['##'], v: 1 },
   slow1: { t: 'slow', art: ['#'], v: 1 },
   slow2: { t: 'slow', art: ['##'], v: 1 },
 };

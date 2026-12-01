@@ -160,7 +160,7 @@ export const ENEMIES = {
     ],
   },
   stareater: {
-    name: '星喰い', hp: 240, look: 'stareater', boss: true,
+    name: '星喰い', hp: 215, look: 'stareater', boss: true,
     cycle: [
       { wait: 2, fx: [{ k: 'area', at: 'half', dmg: 12 }] },
       { wait: 2, fx: [{ k: 'fire', at: 'ring', life: 4 }] },
@@ -183,13 +183,13 @@ export const ENEMIES = {
 
   // ── 挑戦（クリアした床で戦う、最後のボスより強い相手）──
   sigilshade: {
-    name: '影の印', hp: 260, look: 'sigilshade', boss: true,
+    name: '影の印', hp: 230, look: 'sigilshade', boss: true,
     cycle: [
       { wait: 2, fx: [{ k: 'area', at: 'half', dmg: 13 }] },
       { wait: 2, fx: [{ k: 'area', at: 'plus', dmg: 12 }] },
       { wait: 2, fx: [{ k: 'fire', at: 'around', life: 4 }] },
       { wait: 2, fx: [{ k: 'area', at: 'ring', dmg: 11 }] },
-      { wait: 2, fx: [{ k: 'guard', block: 18 }, { k: 'rock', at: 'corners', life: 6 }] },
+      { wait: 2, fx: [{ k: 'guard', block: 14 }, { k: 'rock', at: 'corners', life: 6 }] },
       { wait: 2, fx: [{ k: 'hit', dmg: 11 }] },
     ],
   },

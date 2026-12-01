@@ -32,5 +32,5 @@ export const RUN = {
 export const CHALLENGE = {
   boss: ['sigilshade'],
   hpStep: 0.15, // 1階ごとの HP の増え方
-  dmgStep: 0.1, // 1階ごとのダメージの増え方
+  dmgStep: 0.15, // 1階ごとのダメージの増え方
 };

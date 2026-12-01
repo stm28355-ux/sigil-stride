@@ -7,13 +7,13 @@ import { reach } from '../core/reach.js';
 import {
   createRun, chooseStart, chooseTile, reroll, place, placeCells, skipPlace, backToPick, setLoadout, startBattle,
   finishBattle, currentEnemies, encounterOf, chooseEncounter, isBoss, chooseSkill, chooseRelic, slots, battleRules,
-  normalizeSeed, randomSeedText, buildOf, challengeSetup, challengeSlots,
+  normalizeSeed, randomSeedText, buildOf, challengeSetup, challengeSlots, unlockedLists,
 } from '../core/run.js';
-import { SKILLS } from '../data/skills.js';
+import { SKILLS, START_SKILLS } from '../data/skills.js';
 import { ENEMIES } from '../data/enemies.js';
 import { PIECES, TILE_TYPES, tileValueText } from '../data/tiles.js';
 import { RELICS } from '../data/relics.js';
-import { CHAPTERS, RUN, BATTLES_PER_CHAPTER } from '../data/chapters.js';
+import { CHAPTERS, RUN, BATTLES_PER_CHAPTER, CHALLENGE } from '../data/chapters.js';
 import { META_ORDER } from '../data/meta.js';
 import { ICONS, TILE_ICON, PLAYER, portrait } from './art.js';
 import { fxView, PHASE_TITLE } from './words.js';
@@ -29,14 +29,15 @@ floats.className = 'floats';
 document.body.appendChild(floats);
 
 const S = {
-  screen: 'title', // title / help / run / challenge
+  screen: 'title', // title / help / book / run / challenge
   mode: 'run', // 戦いが冒険の物か、挑戦の物か
   run: null,
   battle: null,
   blog: '',
   brules: null,
   settings: { volume: 0.5, blockPainted: false, sweep: false, sweepHeal: 0.5 },
-  meta: { unlocked: 0, runs: 0, clears: 0, builds: [] },
+  meta: { unlocked: 0, runs: 0, clears: 0, builds: [], seen: [] },
+  book: 'enemy',
   seedText: randomSeedText(),
   ch: { bi: 0, lv: 1, sel: [], selInit: false },
   ui: { hoverSlot: -1, rot: 0, ghost: null, sel: [], result: null, showSettings: false, casted: false, focus: null, newUnlock: null },
@@ -176,6 +177,7 @@ function render() {
   floats.innerHTML = '';
   if (S.screen === 'title') renderTitle();
   else if (S.screen === 'help') renderHelp();
+  else if (S.screen === 'book') renderBook();
   else if (S.screen === 'challenge') {
     if (S.battle) renderBattle(true);
     else { app.dataset.view = 'challenge'; app.innerHTML = `<main class="screen s-challenge">${viewChallenge()}</main>` + settingsPanel(); }
@@ -215,6 +217,7 @@ function renderTitle() {
       <button class="btn ${hasSave() ? '' : 'primary'} ${S.ui.confirmNew ? 'danger' : ''}" data-act="new">${S.ui.confirmNew ? '今の冒険を消して始める' : '冒険を始める'}</button>
       <button class="btn" data-act="challenge" ${builds ? '' : 'disabled'}>挑戦${builds ? '' : '（1度やり遂げると開く）'}</button>
       <button class="btn" data-act="help">遊び方</button>
+      <button class="btn" data-act="book">図鑑</button>
       <button class="btn" data-act="settings">設定</button>
     </div>
     <div class="seed-row"><label>種 <input id="seed" value="${esc(S.seedText)}" maxlength="12" spellcheck="false" autocomplete="off"></label>
@@ -268,6 +271,66 @@ function renderHelp() {
       ${row('設定', '歯車', 'Esc', 'Esc')}
     </tbody></table>
     <button class="btn primary" data-act="title">もどる</button></main>`;
+}
+
+// ── 図鑑：敵は戦うと載る。技と秘宝は解禁された物が見える ──
+const BOOK_TABS = [['enemy', '敵'], ['skill', '技'], ['tile', '効果マス'], ['relic', '秘宝']];
+function enemyChapter(id) {
+  for (const ch of CHAPTERS) {
+    if (ch.pool.some((g) => g.includes(id)) || ch.bosses.some((g) => g.includes(id))) return ch.name.split(' ')[0];
+  }
+  return CHALLENGE.boss.includes(id) ? '挑戦' : '';
+}
+function bookEnemies() {
+  const seen = new Set(S.meta.seen || []);
+  return Object.entries(ENEMIES).map(([id, d]) => {
+    const where = `${enemyChapter(id)}${d.boss ? '・ボス' : ''}`;
+    if (!seen.has(id)) return `<div class="bk-card unseen"><div class="por">${portrait(d.look)}</div><div><div class="bk-name">？？？</div><div class="bk-sub">${where}・戦うと載る</div></div></div>`;
+    const acts = d.cycle.map((a) => `<li><span class="cd"><small>あと</small>${a.wait}</span>${a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
+    return `<div class="bk-card ${d.boss ? 'boss' : ''}"><div class="por">${portrait(d.look)}</div><div><div class="bk-name">${d.name}<span class="bk-hp">HP ${d.hp}</span></div><div class="bk-sub">${where}　行動はこの順にくり返す</div><ol class="bk-acts">${acts}</ol></div></div>`;
+  }).join('');
+}
+function bookSkills() {
+  const { skills } = unlockedLists(S.meta.unlocked);
+  const open = new Set([...START_SKILLS, ...skills]);
+  return Object.keys(SKILLS).map((id) => (open.has(id)
+    ? skillCard(id, 'tabindex="-1"', START_SKILLS.includes(id) ? '<div class="bk-tag">始めから</div>' : '', 'bk-skill')
+    : `<div class="card skillcard locked"><div class="card-art">${miniShape(SKILLS[id].art, '#555', 18)}</div><div class="card-name">？？？</div><div class="card-text">冒険を終えると開く</div></div>`)).join('');
+}
+function bookTiles() {
+  const out = Object.entries(TILE_TYPES).map(([k, tt]) => {
+    const ps = Object.values(PIECES).filter((p) => p.t === k).map((p) => `<span class="bk-piece">${miniShape(p.art, tt.color, 14)}<b>${tileValueText(p)}</b></span>`).join('');
+    return `<div class="bk-card" style="--tc:${tt.color}"><div class="bk-icon">${ICONS[TILE_ICON[k]](tt.color)}</div><div><div class="bk-name">${tt.name}</div><div class="bk-sub">${tt.short}（値は1マスごと）</div><div class="bk-pieces">${ps}</div></div></div>`;
+  });
+  const hz = [[ICONS.burst(), '範囲（赤）', 'そこにいると当たり、色が全部消える。いなくても、そのマスの色は消える'], [ICONS.flame(), '炎（橙）', '入ると 3 のダメージ。数字は残りの手'], [ICONS.rock(), '岩（灰）', '入れない。数字は残りの手'], [ICONS.sword(), '打つ', 'よけられない。盾で受ける']];
+  return out.join('') + '<h3 class="bk-h">敵が使う物</h3>' + hz.map(([ic, n, t]) => `<div class="bk-card"><div class="bk-icon">${ic}</div><div><div class="bk-name">${n}</div><div class="bk-sub">${t}</div></div></div>`).join('');
+}
+function bookRelics() {
+  const { relics } = unlockedLists(S.meta.unlocked);
+  return Object.entries(RELICS).map(([id, r]) => (relics.includes(id)
+    ? `<div class="bk-card"><div class="bk-icon relic-ic">◆</div><div><div class="bk-name">${r.name}</div><div class="bk-sub">${esc(r.short)}</div></div></div>`
+    : `<div class="bk-card unseen"><div class="bk-icon relic-ic">◇</div><div><div class="bk-name">？？？</div><div class="bk-sub">冒険を終えると開く</div></div></div>`)).join('');
+}
+function renderBook() {
+  app.dataset.view = 'book';
+  const seen = new Set(S.meta.seen || []);
+  const cnt = { enemy: `${Object.keys(ENEMIES).filter((id) => seen.has(id)).length}/${Object.keys(ENEMIES).length}` };
+  const body = { enemy: bookEnemies, skill: bookSkills, tile: bookTiles, relic: bookRelics }[S.book]();
+  app.innerHTML = `<main class="screen s-book"><h2>図鑑</h2>
+    <div class="bk-tabs">${BOOK_TABS.map(([k, n]) => `<button class="btn ${S.book === k ? 'on' : ''}" data-act="book:${k}">${n}${cnt[k] ? `<small> ${cnt[k]}</small>` : ''}</button>`).join('')}<span class="kbd hint">Q・E で切り替え</span></div>
+    <div class="bk-list bk-${S.book}">${body}</div>
+    <button class="btn primary" data-act="title">もどる${K('（Esc）')}</button></main>` + settingsPanel();
+}
+function bookTab(d) {
+  const i = BOOK_TABS.findIndex(([k]) => k === S.book);
+  S.book = BOOK_TABS[(i + d + BOOK_TABS.length) % BOOK_TABS.length][0];
+  S.ui.focus = 'act:book:' + S.book;
+  SFX.click();
+  render();
+}
+function markSeen(ids) {
+  S.meta.seen = S.meta.seen || [];
+  for (const id of ids) if (!S.meta.seen.includes(id)) S.meta.seen.push(id);
 }
 
 function settingsPanel() {
@@ -617,6 +680,7 @@ function drawResult() {
 // ── 戦いの行動と演出 ──
 function doAct(a) {
   if (!S.battle || S.battle.over || S.ui.result) return;
+  const prev = S.battle;
   const r = act(S.battle, a);
   if (!r.ok) { SFX.blocked(); shake('board', 'nudge'); return; }
   S.battle = r.s;
@@ -626,6 +690,7 @@ function doAct(a) {
   save();
   renderBattle(false);
   effects(r.ev);
+  moreEffects(prev, r.s, a);
   if (r.s.over) {
     setTimeout(() => { if (S.battle !== r.s) return; S.ui.result = r.s.over; drawResult(); (r.s.over === 'win' ? SFX.win : SFX.lose)(); }, 650);
   }
@@ -638,6 +703,37 @@ function nextTarget() {
   const s = S.battle;
   if (!s || s.over) return;
   for (let j = 1; j < s.enemies.length; j++) { const t = (s.target + j) % s.enemies.length; if (s.enemies[t].hp > 0) { doAct('xyz'[t]); break; } }
+}
+
+// 倒した・怒った・塗ったマスの演出（心臓部の出来事に出ない物は、前と後を比べる）
+function moreEffects(a, b, act) {
+  b.enemies.forEach((e, k) => {
+    if (a.enemies[k].hp > 0 && e.hp <= 0) {
+      const el = document.getElementById('enemy-' + k);
+      if (el) { el.classList.add('fell'); floatAt(el, '倒した', 'f-kill'); }
+      if (!b.over) SFX.kill();
+    }
+  });
+  if (!a.over && a.turn < b.rules.rageTurn && b.turn >= b.rules.rageTurn && !b.over) {
+    SFX.rage();
+    shake('app', 'rageflash');
+    floatAt(document.getElementById('board'), '敵が怒った（ダメージ2倍）', 'f-rage');
+  }
+  if ('WASD'.includes(act) && (b.paint & bit(b.pos)) && !(a.paint & bit(b.pos))) {
+    const c = cellEl(b.pos);
+    if (c) c.classList.add('popin');
+  }
+}
+// ボス・挑戦の始まり：名前を大きく出す
+function intro(boss) {
+  if (!boss || !S.battle) return;
+  const names = S.battle.enemies.map((e) => ENEMIES[e.id].name).join('・');
+  const f = document.createElement('div');
+  f.className = 'intro';
+  f.innerHTML = `<small>${S.mode === 'challenge' ? `挑戦 ${S.ch.lv}階` : 'ボス'}</small>${names}`;
+  floats.appendChild(f);
+  SFX.boss();
+  setTimeout(() => f.remove(), 1600);
 }
 
 function cellEl(i) { return document.querySelector(`#board [data-cell="${i}"]`); }
@@ -739,7 +835,7 @@ function afterBattle() {
     return;
   }
   S.run = finishBattle(S.run, S.battle);
-  if (['over', 'end'].includes(S.run.phase)) endRun(S.run);
+  if (['over', 'end'].includes(S.run.phase)) { endRun(S.run); if (S.ui.newUnlock || S.run.result === 'clear') setTimeout(() => SFX.unlock(), 250); }
   S.battle = null;
   S.blog = '';
   S.ui.result = null;
@@ -767,6 +863,7 @@ function newRun(seed, unlocked = S.meta.unlocked) {
 
 function onAction(a) {
   SFX.click();
+  if (a.startsWith('book:')) { S.book = a.slice(5); S.ui.focus = 'act:' + a; render(); return; }
   switch (a) {
     case 'new':
       // 途中の冒険があるときは、1回目は確かめるだけ
@@ -781,6 +878,7 @@ function onAction(a) {
     case 'newSeed': S.seedText = randomSeedText(); render(); break;
     case 'continue': if (loadRun()) { S.screen = 'run'; S.ui.focus = null; } else { S.ui.loadFailed = true; } render(); break;
     case 'help': S.screen = 'help'; S.ui.focus = null; render(); break;
+    case 'book': S.screen = 'book'; S.ui.focus = null; render(); break;
     case 'challenge':
       S.screen = 'challenge'; S.mode = 'challenge'; S.battle = null; S.ui.focus = null;
       if (S.ch.bi >= S.meta.builds.length) S.ch = { bi: 0, lv: 1, sel: [], selInit: false };
@@ -821,12 +919,14 @@ function startFight() {
   const setup = battleSetup(S.run);
   S.brules = setup.rules;
   S.battle = createBattle(setup);
+  markSeen(currentEnemies(S.run));
   S.blog = '';
   S.ui.result = null;
   S.ui.sel = []; S.ui.selInit = false;
   S.ui.focus = null;
   save();
   render();
+  intro(isBoss(S.run));
 }
 
 function startChallenge() {
@@ -834,6 +934,8 @@ function startChallenge() {
   if (!b || !S.ch.sel.length) return;
   S.mode = 'challenge';
   S.battle = createBattle(challengeSetup(b, S.ch.lv, S.ch.sel, ruleSettings()));
+  markSeen(CHALLENGE.boss);
+  setTimeout(() => intro(true), 0);
   S.blog = '';
   S.ui.result = null;
   S.ui.casted = true;
@@ -1030,7 +1132,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'escape') {
     e.preventDefault();
     if (S.ui.showSettings) onAction('closeSettings');
-    else if (S.screen === 'help') onAction('title');
+    else if (S.screen === 'help' || S.screen === 'book') onAction('title');
     else onAction('settings');
     return;
   }
@@ -1058,6 +1160,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (S.screen === 'book' && (k === 'q' || k === 'e')) { bookTab(k === 'q' ? -1 : 1); return; }
   const p = S.screen === 'run' && S.run ? S.run.phase : null;
   // 効果マスを置く
   if (p === 'place') {

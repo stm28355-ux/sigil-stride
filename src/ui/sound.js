@@ -72,5 +72,9 @@ export const SFX = {
   win() { [0, 2, 4, 7].forEach((n, i) => tone(note(n + 5), { t: i * 0.11, dur: 0.4, type: 'triangle', gain: 0.16 })); },
   lose() { [7, 4, 2, 0].forEach((n, i) => tone(note(n), { t: i * 0.16, dur: 0.45, type: 'sine', gain: 0.14 })); },
   click() { tone(700, { dur: 0.04, gain: 0.05 }); },
+  kill() { tone(880, { dur: 0.12, type: 'square', gain: 0.07 }); tone(1175, { t: 0.08, dur: 0.25, type: 'triangle', gain: 0.12 }); noise({ t: 0.02, dur: 0.2, gain: 0.08, freq: 3000 }); },
+  rage() { tone(110, { dur: 0.6, type: 'sawtooth', gain: 0.1, slide: 0.7 }); tone(165, { t: 0.05, dur: 0.6, type: 'sawtooth', gain: 0.07, slide: 0.7 }); },
+  boss() { [0, -5, -2, -7].forEach((n, i) => tone(196 * Math.pow(2, n / 12), { t: i * 0.18, dur: 0.5, type: 'sawtooth', gain: 0.07 })); noise({ t: 0.7, dur: 0.4, gain: 0.1, freq: 400 }); },
+  unlock() { [0, 4, 7, 9, 14].forEach((n, i) => tone(note(n + 3), { t: i * 0.08, dur: 0.5, type: 'triangle', gain: 0.12 })); },
   place() { tone(330, { dur: 0.1, type: 'triangle', gain: 0.15 }); tone(494, { t: 0.07, dur: 0.15, type: 'triangle', gain: 0.15 }); },
 };

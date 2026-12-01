@@ -336,3 +336,44 @@ h2 small { display: inline; margin-left: 0.8em; }
   .ch-wrap { grid-template-columns: 1fr; }
   .keys-table { font-size: 12px; }
 }
+
+/* ── 0.3：図鑑 ── */
+.s-book { max-width: 980px; margin: 0 auto; }
+.bk-tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; margin-bottom: 12px; }
+.bk-tabs .btn.on { background: var(--sigil); color: #14112a; border-color: var(--sigil); font-weight: 800; }
+.bk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-bottom: 16px; text-align: left; }
+.bk-list.bk-skill { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); justify-items: center; }
+.bk-list .card { cursor: default; width: 100%; max-width: 200px; }
+.card.locked, .bk-card.unseen { opacity: 0.5; }
+.bk-card.unseen .por { filter: brightness(0) opacity(0.6); }
+.bk-card { display: flex; gap: 10px; align-items: flex-start; background: var(--panel); border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.bk-card.boss { border-color: #b8484f; }
+.bk-card .por { width: 64px; height: 64px; flex: none; }
+.bk-card .por svg { width: 64px; height: 64px; }
+.bk-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; }
+.bk-icon .ic { width: 34px; height: 34px; }
+.relic-ic { font-size: 28px; color: #e8c060; }
+.bk-name { font-weight: 800; font-size: 16px; display: flex; gap: 8px; align-items: baseline; }
+.bk-hp { font-size: 13px; color: #9fd29f; font-weight: 600; }
+.bk-sub { font-size: 13px; opacity: 0.85; margin-top: 2px; }
+.bk-acts { margin: 6px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.bk-acts li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.bk-acts .cd { min-width: 38px; font-size: 13px; opacity: 0.8; }
+.bk-pieces { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.bk-piece { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; }
+.bk-tag { font-size: 11px; opacity: 0.7; }
+.bk-h { grid-column: 1 / -1; margin: 8px 0 0; }
+
+/* ── 0.3：演出 ── */
+.enemy.fell { animation: fell 0.6s ease-out forwards; }
+@keyframes fell { 0% { transform: scale(1); filter: brightness(2.2); } 100% { transform: scale(0.96); filter: grayscale(1) brightness(0.7); } }
+.float.f-kill { color: #ffe27a; font-size: 26px; }
+.float.f-rage { color: #ff6a6a; font-size: 20px; }
+.rageflash { animation: ragef 0.7s ease-out; }
+@keyframes ragef { 0% { box-shadow: inset 0 0 0 200px #ff303033; } 100% { box-shadow: inset 0 0 0 0 #ff303000; } }
+.cell.popin { animation: popin 0.25s ease-out; }
+@keyframes popin { 0% { transform: scale(0.82); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.intro { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 60; pointer-events: none; text-align: center; font-size: 40px; font-weight: 900; color: #ffd8d8; text-shadow: 0 3px 8px #000, 0 0 18px #c0303088; animation: intro 1.6s ease-out forwards; white-space: nowrap; }
+.intro small { display: block; font-size: 18px; letter-spacing: 0.3em; color: #ff8a8a; }
+@keyframes intro { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .intro, .cell.popin, .enemy.fell, .rageflash { animation-duration: 0.01s; } }

@@ -71,6 +71,7 @@ function loadRun() {
       // 戦いを始めたときの決まりで作り直す（設定を変えても、途中の戦いは変わらない）
       S.brules = d.brules || battleSetup(S.run).rules;
       S.battle = createBattle({ ...battleSetup(S.run), rules: S.brules });
+      markSeen(currentEnemies(S.run));
       S.ui.casted = /[1-4]/.test(d.blog || '');
       for (const a of d.blog || '') { const r = act(S.battle, a); if (r.ok) { S.battle = r.s; S.blog += a; } }
       if (S.battle.over) S.ui.result = S.battle.over;
@@ -268,7 +269,8 @@ function renderHelp() {
       ${row('戦う相手を切り替える', '押す', 'Tab', 'Tab')}
       ${row('戦いへ', 'ボタン', 'F', 'Enter')}
       ${row('戦いの結果から次へ', 'ボタン・右クリック', 'Space・F', 'Enter')}
-      ${row('設定', '歯車', 'Esc', 'Esc')}
+      ${row('図鑑のタブを切り替える', '押す', 'Q・E', 'Q・E')}
+      ${row('設定（遊び方・図鑑では もどる）', '歯車', 'Esc', 'Esc')}
     </tbody></table>
     <button class="btn primary" data-act="title">もどる</button></main>`;
 }
@@ -276,10 +278,9 @@ function renderHelp() {
 // ── 図鑑：敵は戦うと載る。技と秘宝は解禁された物が見える ──
 const BOOK_TABS = [['enemy', '敵'], ['skill', '技'], ['tile', '効果マス'], ['relic', '秘宝']];
 function enemyChapter(id) {
-  for (const ch of CHAPTERS) {
-    if (ch.pool.some((g) => g.includes(id)) || ch.bosses.some((g) => g.includes(id))) return ch.name.split(' ')[0];
-  }
-  return CHALLENGE.boss.includes(id) ? '挑戦' : '';
+  const out = CHAPTERS.filter((ch) => ch.pool.some((g) => g.includes(id)) || ch.bosses.some((g) => g.includes(id))).map((ch) => ch.name.split(' ')[0]);
+  if (CHALLENGE.boss.includes(id)) out.push('挑戦');
+  return out.join('・');
 }
 function bookEnemies() {
   const seen = new Set(S.meta.seen || []);
@@ -300,7 +301,7 @@ function bookSkills() {
 function bookTiles() {
   const out = Object.entries(TILE_TYPES).map(([k, tt]) => {
     const ps = Object.values(PIECES).filter((p) => p.t === k).map((p) => `<span class="bk-piece">${miniShape(p.art, tt.color, 14)}<b>${tileValueText(p)}</b></span>`).join('');
-    return `<div class="bk-card" style="--tc:${tt.color}"><div class="bk-icon">${ICONS[TILE_ICON[k]](tt.color)}</div><div><div class="bk-name">${tt.name}</div><div class="bk-sub">${tt.short}（値は1マスごと）</div><div class="bk-pieces">${ps}</div></div></div>`;
+    return `<div class="bk-card" style="--tc:${tt.color}"><div class="bk-icon">${ICONS[TILE_ICON[k]](tt.color)}</div><div><div class="bk-name">${tt.name}</div><div class="bk-sub">${tt.short}${k === 'slow' ? '（何マス入っても 1手）' : '（値は1マスごと、入った分を足す）'}</div><div class="bk-pieces">${ps}</div></div></div>`;
   });
   const hz = [[ICONS.burst(), '範囲（赤）', 'そこにいると当たり、色が全部消える。いなくても、そのマスの色は消える'], [ICONS.flame(), '炎（橙）', '入ると 3 のダメージ。数字は残りの手'], [ICONS.rock(), '岩（灰）', '入れない。数字は残りの手'], [ICONS.sword(), '打つ', 'よけられない。盾で受ける']];
   return out.join('') + '<h3 class="bk-h">敵が使う物</h3>' + hz.map(([ic, n, t]) => `<div class="bk-card"><div class="bk-icon">${ic}</div><div><div class="bk-name">${n}</div><div class="bk-sub">${t}</div></div></div>`).join('');
@@ -449,7 +450,7 @@ function viewLoadout() {
   }).join('')}</div>`;
   return `<h2>${boss ? 'ボス戦 ─ ' : ''}${boss ? PHASE_TITLE.loadout : '戦う相手と技を選ぶ'}</h2>
     <div class="loadout-wrap">
-      <div class="enemies-pre">${boss ? '' : `<div class="label">戦う相手（2つから選ぶ${K('・Tab で切り替え')}）</div>`}${encTabs}<div class="label">${boss ? '' : '選んだ相手の'}行動（この順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight)).join('')}</div>
+      <div class="enemies-pre">${boss ? '' : `<div class="label">戦う相手（2つから選ぶ${K('・Tab で切り替え')}）</div>`}${encTabs}<div class="label">${boss ? '' : '選んだ相手の'}行動（この順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight, 1, battleRules(r, ruleSettings()).enemyHp || 1)).join('')}</div>
       <div><div class="label">持ち込む技（押して選ぶ）</div>${poolCards(r.pool, S.ui.sel, k)}</div>
       <div class="side-board"><div class="label">床</div>${staticBoard(r.tiles, { noCell: true })}</div>
     </div>
@@ -632,10 +633,10 @@ function drawSide(s) {
       if (o.block) parts.push(`${ICONS.shield()}${o.block}`);
       if (o.heal) parts.push(`${ICONS.plus()}${o.heal}`);
       if (o.delay) parts.push(`${ICONS.delay()}${o.delay}`);
-      st = `<div class="st ready">放てる ${parts.join(' ')}</div>${o.left ? `<div class="left">余り ${o.left}（+${Math.round(o.left * s.rules.leftoverRate * 100)}%）</div>` : ''}`;
+      st = `<div class="st ready">放てる ${parts.join(' ')}</div><div class="left">${o.left ? `余り ${o.left}（+${Math.round(o.left * s.rules.leftoverRate * 100)}%）` : ''}</div>`;
     } else {
       const x = rs[i];
-      st = s.over ? '' : `<div class="st">${x ? `あと <b>${x.d}</b> 手` : '7手以上'}</div>`;
+      st = (s.over ? '' : `<div class="st">${x ? `あと <b>${x.d}</b> 手` : '7手以上'}</div>`) + '<div class="left"></div>';
     }
     return `<button class="skill ${o ? 'ready' : ''}" data-cast="${i}"><span class="key">${i + 1}</span>
       <div class="sk-art">${miniShape(sk.art, o ? 'var(--sigil-hi)' : 'var(--sigil)', 14)}</div>
@@ -935,6 +936,7 @@ function startChallenge() {
   S.mode = 'challenge';
   S.battle = createBattle(challengeSetup(b, S.ch.lv, S.ch.sel, ruleSettings()));
   markSeen(CHALLENGE.boss);
+  save();
   setTimeout(() => intro(true), 0);
   S.blog = '';
   S.ui.result = null;
@@ -1079,6 +1081,12 @@ function moveFocus(dx, dy) {
   const items = navItems();
   if (!items.length) return;
   const cur = focusedEl();
+  if ((S.screen === 'book' || S.screen === 'help') && dy && !S.ui.showSettings) {
+    const se = document.scrollingElement;
+    const canDown = se.scrollTop + window.innerHeight < se.scrollHeight - 2, canUp = se.scrollTop > 0;
+    if ((dy > 0 && canDown) || (dy < 0 && canUp)) { window.scrollBy(0, dy * window.innerHeight * 0.7); return; }
+  }
+  if (!cur && S.screen === 'book') { S.ui.focus = 'act:book:' + S.book; showFocus(); return; }
   if (!cur) {
     // 最初の印は、画面の中の札 → 主なボタン → 上の帯以外 の順（歯車には付けない）
     const inMain = items.filter((el) => !el.closest('.top'));
@@ -1194,6 +1202,9 @@ document.addEventListener('keydown', (e) => {
   if (ok) {
     e.preventDefault();
     if (pressFocus()) return;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && ae.matches(NAV) && !ae.disabled) { onPress(ae); return; }
+    if (S.screen === 'book') return; // 図鑑の「主なボタン」は もどる なので、印がないときは何もしない
     // 印がないときの Enter・Space は、その画面の主なボタン
     if (p === 'loadout') onAction('fight');
     else if (S.screen === 'challenge') onAction('chFight');
@@ -1204,3 +1215,8 @@ document.addEventListener('keydown', (e) => {
 // 起動
 loadSettings();
 render();
+// ブラウザの Tab で選んだ物を、黄色の印にもそろえる（Enter・Space で押されるのが同じ物になるように）
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (t && t.matches && t.matches(NAV) && t.matches(':focus-visible') && navKey(t) !== S.ui.focus) { S.ui.focus = navKey(t); showFocus(); }
+});

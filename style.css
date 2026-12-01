@@ -142,7 +142,7 @@ h2 small { display: inline; margin-left: 0.8em; }
 
 .enemy { position: relative; display: flex; gap: 10px; align-items: center; background: var(--panel); border: 2px solid var(--line); border-radius: 14px; padding: 8px 12px; min-width: 260px; text-align: left; cursor: pointer; }
 .enemy.target { border-color: #ffcf5a; }
-.enemy.dead { opacity: 0.4; }
+.enemy.dead { opacity: 0.45; filter: grayscale(1); }
 .por .portrait { width: 64px; height: 64px; }
 .e-main { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .e-name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -376,4 +376,16 @@ h2 small { display: inline; margin-left: 0.8em; }
 .intro { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 60; pointer-events: none; text-align: center; font-size: 40px; font-weight: 900; color: #ffd8d8; text-shadow: 0 3px 8px #000, 0 0 18px #c0303088; animation: intro 1.6s ease-out forwards; white-space: nowrap; }
 .intro small { display: block; font-size: 18px; letter-spacing: 0.3em; color: #ff8a8a; }
 @keyframes intro { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .intro, .cell.popin, .enemy.fell, .rageflash { animation-duration: 0.01s; } }
+@media (prefers-reduced-motion: reduce) { .intro, .cell.popin, .enemy.fell { animation: none; } .rageflash { animation: none; } }
+
+/* ── 0.4：画面の採点（game-ui）の直し ── */
+.skill .left { min-height: 15px; } /* 余りの行は空でも高さを取る（札がずれない） */
+.skill .st { min-height: 28px; display: flex; align-items: center; gap: 4px; }
+@media (min-width: 861px) { .enemy { flex: 0 0 300px; } } /* 行動の文の長さで幅が変わらない */
+.bk-tabs { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0; }
+@media (max-width: 860px) {
+  .btn, .icon-btn, .seed-row input { min-height: 44px; }
+  .icon-btn { min-width: 44px; }
+  :root { --cell: min(15.5vw, 74px); }
+}
+.bk-list .card:hover { border-color: var(--line); }

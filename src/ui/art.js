@@ -1,61 +1,28 @@
-// 絵：アイコンと敵・自分の顔（SVG の文字列）。種類は色と形の2つで分ける。
+// 絵：ドット絵（src/art）を画面に渡す所。種類は色と形の2つで分ける。
+// 敵・自分・秘宝は 32×32、効果マスや敵の行動の印は 16×16。歯車とスピーカーだけは線の絵（設定の印）。
+import { portraitPx, playerPx } from '../art/monsters.js';
+import { iconPx, relicPx } from '../art/items.js';
+
 const svg = (body, vb = '0 0 24 24', cls = '') => `<svg class="ic ${cls}" viewBox="${vb}" aria-hidden="true">${body}</svg>`;
+const px = (name) => () => iconPx(name);
 
 export const ICONS = {
   // 効果マス
-  bolt: (c = '#e0a526') => svg(`<path d="M13.5 2 5 13.2h5.6L9.8 22 19 10.4h-5.7z" fill="${c}" stroke="#4a3405" stroke-width="1.2" stroke-linejoin="round"/>`),
-  shield: (c = '#3f86d8') => svg(`<path d="M12 2.5 4.5 5.3v6.1c0 4.9 3.2 8.6 7.5 10.1 4.3-1.5 7.5-5.2 7.5-10.1V5.3z" fill="${c}" stroke="#0e2b4f" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 5.5v13" stroke="#ffffff88" stroke-width="1.4"/>`),
-  heart: (c = '#e0679a') => svg(`<path d="M12 20.5s-7.8-4.6-8.6-10.1C2.8 6.6 5.3 4 8.1 4c1.8 0 3.1 1 3.9 2.3C12.8 5 14.1 4 15.9 4c2.8 0 5.3 2.6 4.7 6.4-.8 5.5-8.6 10.1-8.6 10.1z" fill="${c}" stroke="#5a1730" stroke-width="1.2" stroke-linejoin="round"/>`),
-  hourglass: (c = '#8a6ad8') => svg(`<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 18.5h5L12 15z" fill="${c}"/>`),
+  bolt: px('bolt'), shield: px('shield'), heart: px('heart'), hourglass: px('hourglass'),
   // 罠と敵の行動
-  flame: (c = '#ff8a2a') => svg(`<path d="M12 2.5c.6 3.7 5.5 5.6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.9 1.6-4.4 2.6-5.7.3 1.6 1 2.6 2 3 .1-3.3-.3-5.7.9-8.3z" fill="${c}" stroke="#5a2300" stroke-width="1.1" stroke-linejoin="round"/><path d="M12 13c1.4 1.4 2.4 2.4 2.4 3.8a2.4 2.4 0 0 1-4.8 0c0-1.1.8-1.9 1.4-2.5z" fill="#ffd15a"/>`),
-  rock: (c = '#9aa0ad') => svg(`<path d="M4 18.5 6.5 9l5-4.5 5.5 3 3 7-2.5 4z" fill="${c}" stroke="#2c2f37" stroke-width="1.3" stroke-linejoin="round"/><path d="M6.5 9l4 3 6.5-4.5M10.5 12l-1 7" fill="none" stroke="#2c2f3788" stroke-width="1.1"/>`),
-  sword: (c = '#e8e2d0') => svg(`<path d="M19.5 3.5 10 13l1 1 9.5-9.5zM8 13.5l2.5 2.5M6.5 15l2.5 2.5-3 3-2.5-2.5z" fill="${c}" stroke="#3a3326" stroke-width="1.3" stroke-linejoin="round"/>`),
-  burst: (c = '#ff5a5a') => svg(`<path d="M12 2l2 6 6-2-3 5.5 5 2.5-6 1.5 1 6-5-3.5L7 22l1-6-6-1.5 5-2.5L4 6l6 2z" fill="${c}" stroke="#4d0b0b" stroke-width="1.1" stroke-linejoin="round"/>`),
-  guardE: (c = '#7fb0e8') => svg(`<path d="M12 2.5 4.5 5.3v6.1c0 4.9 3.2 8.6 7.5 10.1 4.3-1.5 7.5-5.2 7.5-10.1V5.3z" fill="${c}" stroke="#0e2b4f" stroke-width="1.2"/>`),
-  plus: (c = '#7ee08a') => svg(`<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z" fill="${c}" stroke="#12401a" stroke-width="1.1"/>`),
-  broom: (c = '#d9b26a') => svg(`<path d="M17.5 2.5 11 11" stroke="#7a5a2a" stroke-width="2" stroke-linecap="round"/><path d="M11 11l-5.5 2.5L3 21l7.5-2.5L13 13z" fill="${c}" stroke="#4a3515" stroke-width="1.1" stroke-linejoin="round"/>`),
-  delay: (c = '#b7a2f0') => svg(`<circle cx="12" cy="12" r="8.5" fill="none" stroke="${c}" stroke-width="2.2"/><path d="M12 7v5.5l3.5 2" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>`),
+  flame: px('flame'), rock: px('rock'), sword: px('sword'), burst: px('burst'), guardE: px('guardE'), plus: px('plus'), broom: px('broom'), delay: px('delay'),
   speaker: () => svg(`<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`),
   gear: () => svg(`<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`),
 };
 
 export const TILE_ICON = { power: 'bolt', guard: 'shield', mend: 'heart', slow: 'hourglass' };
 
-// 自分（小さな印の魔法使い）
-export const PLAYER = svg(`
-  <path d="M32 6 18 34h28z" fill="#6c5ce0" stroke="#231a5a" stroke-width="2.2" stroke-linejoin="round"/>
-  <circle cx="32" cy="40" r="15" fill="#f4e4c8" stroke="#3a2a14" stroke-width="2.2"/>
-  <path d="M15 33h34" stroke="#231a5a" stroke-width="3.2" stroke-linecap="round"/>
-  <circle cx="26.5" cy="41" r="2.6" fill="#1d1a2a"/><circle cx="37.5" cy="41" r="2.6" fill="#1d1a2a"/>
-  <path d="M28 47.5q4 2.6 8 0" fill="none" stroke="#1d1a2a" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="32" cy="9" r="3" fill="#ffd34d"/>`, '0 0 64 64', 'player-svg');
-
-const eyes = (x1, x2, y, r = 3.2) => `<circle cx="${x1}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x2}" cy="${y}" r="${r}" fill="#fff"/><circle cx="${x1 + 0.8}" cy="${y + 0.6}" r="${r * 0.55}" fill="#151515"/><circle cx="${x2 + 0.8}" cy="${y + 0.6}" r="${r * 0.55}" fill="#151515"/>`;
-
-const LOOKS = {
-  slime: `<path d="M8 50c0-18 10-34 24-34s24 16 24 34c0 4-4 6-8 6H16c-4 0-8-2-8-6z" fill="#5fcf7a" stroke="#1d4a26" stroke-width="2.4"/><path d="M18 26c3-4 7-6 11-6" stroke="#c9f5d2" stroke-width="3" fill="none" stroke-linecap="round"/>${eyes(24, 40, 38, 4)}<path d="M27 47q5 3 10 0" stroke="#1d4a26" stroke-width="2.2" fill="none" stroke-linecap="round"/>`,
-  lizard: `<path d="M10 44c4-14 14-22 26-22 10 0 18 6 18 16 0 8-6 14-16 14H18c-5 0-9-3-8-8z" fill="#e2683c" stroke="#4d1a08" stroke-width="2.4"/><path d="M36 22c2-6 6-10 10-10M28 23c0-6 2-10 6-12" stroke="#ffb23c" stroke-width="3" fill="none" stroke-linecap="round"/>${eyes(30, 44, 35, 3.6)}<path d="M30 45h14" stroke="#4d1a08" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="44" r="2" fill="#ffd15a"/>`,
-  golem: `<path d="M12 54V24l8-10h24l8 10v30z" fill="#9aa0ad" stroke="#2c2f37" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 34h40M22 14l-2 10M42 14l2 10" stroke="#2c2f3766" stroke-width="2"/>${eyes(25, 39, 28, 3.6)}<path d="M24 44h16" stroke="#2c2f37" stroke-width="3" stroke-linecap="round"/><circle cx="46" cy="48" r="2.5" fill="#6fd0a0"/>`,
-  bat: `<path d="M32 20c-6 0-9 6-9 12s3 12 9 12 9-6 9-12-3-12-9-12z" fill="#7a5ab0" stroke="#24123f" stroke-width="2.2"/><path d="M23 30C16 22 8 24 4 30c5 0 8 3 8 7 3-3 7-4 11-2zM41 30c7-8 15-6 19 0-5 0-8 3-8 7-3-3-7-4-11-2z" fill="#5b3f8a" stroke="#24123f" stroke-width="2.2" stroke-linejoin="round"/><path d="M26 20l2-6 3 6M38 20l-2-6-3 6" fill="#7a5ab0" stroke="#24123f" stroke-width="2"/>${eyes(28, 36, 30, 2.8)}<path d="M29 37l1.5 2.5L32 37l1.5 2.5L35 37" stroke="#fff" stroke-width="1.6" fill="none"/>`,
-  warden: `<path d="M14 56V22c0-10 8-16 18-16s18 6 18 16v34z" fill="#3b3f6e" stroke="#12142e" stroke-width="2.4"/><path d="M20 24h24v14H20z" fill="#1a1c38"/><circle cx="32" cy="16" r="4" fill="#ffd34d" stroke="#5a4206" stroke-width="1.6"/>${eyes(26, 38, 31, 3.4).replaceAll('#fff', '#ffe27a')}<path d="M20 46h24M24 52h16" stroke="#8b90d8" stroke-width="2.4" stroke-linecap="round"/><path d="M8 30l6-4M56 30l-6-4" stroke="#8b90d8" stroke-width="2.4" stroke-linecap="round"/>`,
-  wisp: `<path d="M32 8c4 8 18 14 18 28a18 18 0 0 1-36 0c0-8 6-12 8-18 2 5 5 7 7 7-1-7 0-12 3-17z" fill="#5ab4ff" stroke="#0c2e55" stroke-width="2.4" stroke-linejoin="round"/><path d="M32 30c4 4 7 7 7 11a7 7 0 0 1-14 0c0-3 2-5 4-7z" fill="#d6f0ff"/>${eyes(26, 38, 38, 3)}`,
-  knight: `<path d="M18 56V30c0-10 6-18 14-18s14 8 14 18v26z" fill="#e8e2d0" stroke="#3a3326" stroke-width="2.4"/><path d="M18 30h28v8H18z" fill="#3a3326"/>${eyes(26, 38, 34, 2.6).replaceAll('#fff', '#ff6a5a')}<path d="M32 12V4M27 6h10" stroke="#c03a2a" stroke-width="3" stroke-linecap="round"/><path d="M24 46h16M24 51h16" stroke="#3a332666" stroke-width="2"/>`,
-  shroom: `<path d="M8 30c0-12 11-20 24-20s24 8 24 20c0 3-3 4-6 4H14c-3 0-6-1-6-4z" fill="#b84ad8" stroke="#3a0e4a" stroke-width="2.4"/><circle cx="20" cy="22" r="3" fill="#f3d6ff"/><circle cx="34" cy="17" r="3.5" fill="#f3d6ff"/><circle cx="45" cy="25" r="2.6" fill="#f3d6ff"/><path d="M20 34h24v16c0 4-3 6-6 6H26c-3 0-6-2-6-6z" fill="#f1e6cf" stroke="#4a3a20" stroke-width="2.4"/>${eyes(27, 37, 42, 2.8)}<path d="M29 49q3 2 6 0" stroke="#4a3a20" stroke-width="2" fill="none" stroke-linecap="round"/>`,
-  treant: `<path d="M18 58V30h28v28z" fill="#7a5a34" stroke="#2e1f0e" stroke-width="2.4"/><path d="M6 30c0-14 12-24 26-24s26 10 26 24c-6 4-12 2-14 0-4 4-20 4-24 0-2 2-8 4-14 0z" fill="#4fae5a" stroke="#183d1e" stroke-width="2.4"/><path d="M14 18l4 4M48 16l-4 5M30 8l2 5" stroke="#9be0a2" stroke-width="2.4" stroke-linecap="round"/>${eyes(26, 38, 40, 3.4).replaceAll('#fff', '#ffd34d')}<path d="M26 50h12" stroke="#2e1f0e" stroke-width="2.6" stroke-linecap="round"/>`,
-  archer: `<path d="M20 56V30c0-9 5-16 12-16s12 7 12 16v26z" fill="#e8e2d0" stroke="#3a3326" stroke-width="2.4"/>${eyes(27, 37, 30, 2.8).replaceAll('#fff', '#2a2420').replaceAll('#151515', '#ff6a4a')}<path d="M28 39h8" stroke="#3a3326" stroke-width="2"/><path d="M50 10c8 10 8 34 0 44" fill="none" stroke="#a0703a" stroke-width="3" stroke-linecap="round"/><path d="M50 10v44" stroke="#e8e2d0" stroke-width="1.2"/><path d="M14 32h38M48 29l5 3-5 3" stroke="#d9b26a" stroke-width="2.2" fill="none" stroke-linecap="round"/>`,
-  book: `<path d="M6 20l26 6 26-6v30l-26 6-26-6z" fill="#5a3ab0" stroke="#1d0f4a" stroke-width="2.4" stroke-linejoin="round"/><path d="M10 22l22 5 22-5v24l-22 5-22-5z" fill="#f4ecd8" stroke="#6a5a3a" stroke-width="1.4"/><path d="M32 27v24" stroke="#6a5a3a" stroke-width="1.6"/>${eyes(22, 42, 36, 3.4)}<path d="M16 46l8 2M40 48l8-2" stroke="#b9a988" stroke-width="1.6"/>`,
-  lich: `<path d="M10 58c2-14 8-24 22-24s20 10 22 24z" fill="#3a2a6a" stroke="#120a2a" stroke-width="2.4"/><path d="M18 30c0-12 6-20 14-20s14 8 14 20c0 6-6 10-14 10s-14-4-14-10z" fill="#e8e2d0" stroke="#3a3326" stroke-width="2.4"/>${eyes(26, 38, 26, 3.4).replaceAll('#fff', '#1a1430').replaceAll('#151515', '#7af0ff')}<path d="M28 35h8M30 35v3M34 35v3" stroke="#3a3326" stroke-width="1.8"/><path d="M14 12l6 6M50 12l-6 6M32 4v6" stroke="#7af0ff" stroke-width="2.4" stroke-linecap="round"/>`,
-  boneking: `<path d="M16 58V32c0-10 7-18 16-18s16 8 16 18v26z" fill="#e8e2d0" stroke="#3a3326" stroke-width="2.4"/><path d="M14 16l6 6 6-10 6 10 6-10 6 10 6-6-2 10H16z" fill="#ffd34d" stroke="#5a4210" stroke-width="2.2" stroke-linejoin="round"/>${eyes(26, 38, 34, 3.2).replaceAll('#fff', '#2a2420').replaceAll('#151515', '#ff4a4a')}<path d="M26 44h12M29 44v4M35 44v4" stroke="#3a3326" stroke-width="2"/>`,
-  mirror: `<path d="M16 58V24c0-10 7-18 16-18s16 8 16 18v34z" fill="#9fd7ef" stroke="#1d4a5e" stroke-width="2.4"/><path d="M22 54V26c0-7 4-13 10-13s10 6 10 13v28z" fill="#dff5ff" stroke="#5aa0c0" stroke-width="1.6"/><path d="M25 22l6-5M27 30l10-8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>${eyes(28, 37, 36, 2.8)}<path d="M29 44q3 2 6 0" stroke="#1d4a5e" stroke-width="2" fill="none" stroke-linecap="round"/>`,
-  storm: `<path d="M12 36a10 10 0 0 1 4-19 14 14 0 0 1 26-4 11 11 0 0 1 10 19c0 4-3 6-6 6H18c-4 0-6-1-6-2z" fill="#6a7390" stroke="#1d2233" stroke-width="2.4"/>${eyes(26, 40, 26, 3.4)}<path d="M28 34q5-2 10 0" stroke="#1d2233" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M24 40l-4 9h6l-4 10M42 40l-4 8h6l-3 9" stroke="#ffe14a" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`,
-  drake: `<path d="M10 46c2-16 12-26 24-26 12 0 20 8 20 18 0 10-8 16-18 16H18c-6 0-9-3-8-8z" fill="#d84a3a" stroke="#4a0e08" stroke-width="2.4"/><path d="M22 22l-4-10 10 6M40 20l4-10-10 6" fill="#f0b030" stroke="#5a3a08" stroke-width="2" stroke-linejoin="round"/><path d="M20 30c-6-6-14-6-16 0 4 0 6 2 8 6" fill="#f08a5a" stroke="#4a0e08" stroke-width="2"/>${eyes(28, 42, 34, 3.4).replaceAll('#fff', '#ffe14a')}<path d="M30 46q6 3 12 0" stroke="#4a0e08" stroke-width="2.2" fill="none" stroke-linecap="round"/>`,
-  shade: `<path d="M12 58c0-10 2-18 4-26 2-12 8-22 16-22s14 10 16 22c2 8 4 16 4 26l-6-4-6 4-4-4-4 4-4-4-4 4-6-4z" fill="#2a2440" stroke="#0a0814" stroke-width="2.4" stroke-linejoin="round"/>${eyes(26, 38, 30, 3.6).replaceAll('#fff', '#d0c0ff').replaceAll('#151515', '#3a1a8a')}<path d="M27 40q5 3 10 0" stroke="#8a7ad0" stroke-width="2" fill="none" stroke-linecap="round"/>`,
-  stareater: `<circle cx="32" cy="32" r="22" fill="#1a1440" stroke="#000" stroke-width="2.4"/><path d="M32 6l3 8M54 20l-8 4M56 42l-8-2M10 42l8-2M10 20l8 4" stroke="#ffd34d" stroke-width="2.4" stroke-linecap="round"/>${eyes(24, 40, 28, 4.2).replaceAll('#fff', '#ffd34d')}<path d="M18 40q14 10 28 0q-14 4-28 0z" fill="#ff4a6a" stroke="#000" stroke-width="2"/><path d="M22 41l2 3 2-3M30 42l2 3 2-3M38 41l2 3 2-3" stroke="#fff" stroke-width="1.4" fill="none"/>`,
-  witch: `<path d="M12 58c2-14 8-22 20-22s18 8 20 22z" fill="#4a2a7a" stroke="#160a2a" stroke-width="2.4"/><circle cx="32" cy="32" r="11" fill="#f4e4c8" stroke="#3a2a14" stroke-width="2.4"/><path d="M14 24h36L36 4z" fill="#3a1a6a" stroke="#160a2a" stroke-width="2.4" stroke-linejoin="round"/><path d="M14 24h36" stroke="#ffd34d" stroke-width="3" stroke-linecap="round"/>${eyes(28, 36, 32, 2.4)}<path d="M29 38q3 2 6 0" stroke="#3a2a14" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
-  sigilshade: `<path d="M32 4l24 14v28L32 60 8 46V18z" fill="#140f2a" stroke="#6c5ce0" stroke-width="2.6" stroke-linejoin="round"/><path d="M32 14l14 26H18z" fill="none" stroke="#8a7bf0" stroke-width="2.6" stroke-linejoin="round"/><path d="M20 46h24" stroke="#8a7bf0" stroke-width="2.6" stroke-linecap="round"/>${eyes(26, 38, 31, 3.4).replaceAll('#fff', '#ff4a6a').replaceAll('#151515', '#140f2a')}`,
-};
+// 自分（印の魔法使い）
+export const PLAYER = playerPx();
 
 export function portrait(look) {
-  return svg(LOOKS[look] || LOOKS.slime, '0 0 64 64', 'portrait');
+  return portraitPx(look);
+}
+export function relicIcon(id) {
+  return relicPx(id);
 }

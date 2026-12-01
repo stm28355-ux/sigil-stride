@@ -419,3 +419,110 @@ h2 small { display: inline; margin-left: 0.8em; }
 .keys-note { max-width: 720px; margin: 0 auto 8px; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .keys-note b { color: var(--text); }
 .boss-tabs { margin-bottom: 10px; }
+
+/* ════ 0.5：ドット絵と飾り（見本 A：暗い迷宮・鋲つきの四角い枠） ════ */
+:root { --rivet: #c9a24a; --frame: #3a3f63; --frame-in: #12142a; --panel: #23273f; }
+.px { image-rendering: pixelated; shape-rendering: crispEdges; }
+/* 背景：章ごとの石壁＋まわりを暗く */
+body { background-color: #10121c; background-image: radial-gradient(ellipse at 50% 30%, transparent 40%, #0007 100%), var(--wall-base); background-size: auto, 64px 64px; image-rendering: pixelated; background-attachment: fixed; }
+body[data-theme=moss] { background-image: radial-gradient(ellipse at 50% 30%, transparent 40%, #0008 100%), var(--wall-moss); }
+body[data-theme=bone] { background-image: radial-gradient(ellipse at 50% 30%, transparent 40%, #0008 100%), var(--wall-bone); }
+body[data-theme=star] { background-image: radial-gradient(ellipse at 50% 30%, transparent 40%, #0008 100%), var(--wall-star); }
+html { background: #10121c; }
+
+/* 枠：太い縁・内側の暗い線・四隅の鋲 */
+.card, .skill, .enemy, .me-box, .modal, .bk-card, .enc-tab, .build, .help-grid section, .enemy-pre, .ch-wrap > div, .keys-table {
+  border-radius: 4px; border-width: 3px; border-style: solid; border-color: var(--frame);
+  box-shadow: inset 0 0 0 2px var(--frame-in), 0 3px 0 #0009;
+}
+.card, .skill, .enemy, .me-box, .modal, .bk-card, .enc-tab, .build, .help-grid section, .enemy-pre { position: relative; }
+.card::before, .skill::before, .enemy::before, .me-box::before, .modal::before, .bk-card::before, .enc-tab::before, .build::before, .help-grid section::before, .enemy-pre::before {
+  content: ''; position: absolute; inset: -5px; pointer-events: none; z-index: 1;
+  background:
+    linear-gradient(var(--rivet), var(--rivet)) top left / 6px 6px no-repeat,
+    linear-gradient(var(--rivet), var(--rivet)) top right / 6px 6px no-repeat,
+    linear-gradient(var(--rivet), var(--rivet)) bottom left / 6px 6px no-repeat,
+    linear-gradient(var(--rivet), var(--rivet)) bottom right / 6px 6px no-repeat;
+  filter: drop-shadow(0 0 0 #0b0c18) drop-shadow(1px 1px 0 #0b0c18);
+}
+.ch-wrap > div { background: #1a1d30cc; padding: 10px; }
+.skill.ready, .card:hover, .enc-tab.on, .build.on, .enemy.target { box-shadow: inset 0 0 0 2px var(--frame-in), 0 0 0 2px #0009, 0 0 14px #9d8cf066; }
+.enemy.target { border-color: #ffd34d; }
+.bk-card.boss, .enemy-pre:has(.portrait) { border-color: var(--frame); }
+.bk-card.boss { border-color: #7c2f38; }
+.modal { background: linear-gradient(#262a46, #1a1d30); }
+.help-grid section { background: #1f2338e6; }
+
+/* ボタン：角ばって、下に厚み。押すと沈む */
+.btn { border-radius: 3px; border: 2px solid #0b0c18; box-shadow: inset 0 2px 0 #ffffff1c, inset 0 -3px 0 #0006; background: #2e3354; text-shadow: 0 1px 0 #0008; }
+.btn:hover:not(:disabled) { border-color: #0b0c18; background: #383e66; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 2px 0 #0004; }
+.btn.primary { background: #5b4bd0; box-shadow: inset 0 2px 0 #b8a8ff66, inset 0 -3px 0 #2a1e80; }
+.btn.primary:hover:not(:disabled) { background: #6a5ae0; }
+.btn.danger { background: #a83040; }
+.icon-btn .ic { width: 24px; height: 24px; }
+
+/* 上の帯：暗い石の帯と金の線 */
+.top { background: linear-gradient(#1c1f33, #14162a); border-bottom: 2px solid #c9a24a66; box-shadow: 0 2px 0 #0008; }
+.relic-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 3px; background: #2a2448; border: 2px solid #4a3e88; padding: 1px 8px 1px 2px; }
+.relic-chip .relic-px { width: 22px; height: 22px; }
+.dot { border-radius: 1px; }
+.dot.boss { border-radius: 1px; }
+
+/* 盤：石の床。塗ったマスは墨の色が石に染みる */
+.board { background: #0d0f18; border: 4px solid #2a2e48; border-radius: 4px; box-shadow: inset 0 0 0 2px #05060a, 0 0 0 2px #05060a, 0 6px 0 #0009; position: relative; }
+.cell { border-radius: 2px; background: var(--floor-img) 0 0 / 100% 100%, var(--floor); image-rendering: pixelated; box-shadow: inset 0 -3px 0 #0005; }
+.cell.near:hover { background: var(--floor-img2) 0 0 / 100% 100%, var(--floor2); }
+.cell.paint { background: linear-gradient(var(--paint-bg), var(--paint-bg)), var(--floor-img) 0 0 / 100% 100%; box-shadow: inset 0 0 0 2px #46e0b8aa, inset 0 0 12px #46e0b866; }
+.cell.rock { background: linear-gradient(#565b6bcc, #565b6bcc), var(--floor-img) 0 0 / 100% 100%; }
+.cell.fire { background: linear-gradient(#5a2a1ccc, #5a2a1ccc), var(--floor-img) 0 0 / 100% 100%; }
+.cell.fire.paint { background: linear-gradient(var(--paint-bg), var(--paint-bg)), var(--floor-img) 0 0 / 100% 100%; }
+.cell.thr::after { border-radius: 2px; }
+.demo i { border-radius: 2px; background: var(--floor-img) 0 0 / 100% 100%, var(--floor); }
+.demo i.p { background: linear-gradient(var(--paint-bg), var(--paint-bg)), var(--floor-img) 0 0 / 100% 100%; }
+.player .player-svg { filter: drop-shadow(0 3px 0 #0009); }
+.tile-badge { border-radius: 2px; }
+
+/* 絵の大きさ（ドット絵は 32 の倍数がきれい） */
+.por .portrait, .enemy-pre .portrait { width: 64px; height: 64px; }
+.bk-card .por .portrait { width: 64px; height: 64px; }
+.relic-art .relic-px { width: 64px; height: 64px; }
+.bk-icon .relic-px { width: 40px; height: 40px; }
+.unseen-ic .relic-px { filter: brightness(0) opacity(0.55); }
+.enemy .por { background: radial-gradient(circle at 50% 60%, #ffffff12, transparent 70%); border-radius: 2px; }
+
+/* タイトル：大きな字に影、魔法使いとボスたち */
+.s-title h1 { font-size: 46px; color: #e8e0ff; text-shadow: 3px 3px 0 #3e2f9a, 6px 6px 0 #0b0c18; letter-spacing: 0.06em; }
+.title-cast { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin: 4px 0 10px; }
+.title-cast .portrait, .title-cast .player-svg { width: 64px; height: 64px; filter: drop-shadow(0 4px 0 #0009); }
+.title-cast .hero .player-svg { width: 96px; height: 96px; }
+.title-cast .boss-row { display: flex; gap: 2px; opacity: 0.9; }
+.title-art { padding: 8px; background: #0d0f18; border: 4px solid #2a2e48; border-radius: 4px; box-shadow: inset 0 0 0 2px #05060a, 0 6px 0 #0009; }
+.end-art { display: flex; justify-content: center; gap: 8px; margin: 6px 0; }
+.end-art .player-svg, .end-art .portrait { width: 96px; height: 96px; }
+.end.lost .end-art .player-svg { filter: grayscale(0.8) brightness(0.7); transform: rotate(90deg) translateX(20px); }
+@media (max-width: 860px) {
+  .title-cast .boss-row { display: none; }
+  .por .portrait { width: 48px; height: 48px; }
+  .relic-chip .relic-px { width: 18px; height: 18px; }
+}
+.end-art .relic-px { width: 48px; height: 48px; align-self: center; }
+/* ドット絵は 16・32 の倍数で（点がそろう） */
+.ic.px { width: 16px; height: 16px; vertical-align: -3px; }
+.tr-ic .ic.px, .card-icon .ic.px, .hz-fire .ic.px { width: 32px; height: 32px; }
+.tile-badge .ic.px, .thr-n .ic.px, .cy-fx .ic.px, .rw .ic.px, .board.static .tile-badge .ic.px, .board.placing .tile-badge .ic.px { width: 16px; height: 16px; }
+.board.static.tiny .tile-badge .ic.px { width: 8px; height: 8px; }
+.ghost-badge .ic.px { width: 32px; height: 32px; }
+.relic-chip .relic-px { width: 32px; height: 32px; margin: -4px 0; }
+.bk-icon.relic-ic, .bk-icon.relic-ic .relic-px { width: 64px; height: 64px; }
+.bk-icon { width: 64px; height: 64px; }
+.bk-icon .ic.px { width: 32px; height: 32px; }
+.bk-acts .cd { margin-left: 0; }
+.btn.ghosty { background: transparent; box-shadow: none; border-color: #3a3f63; }
+@media (max-width: 860px) {
+  .relic-chip .relic-px { width: 16px; height: 16px; margin: 0; }
+  .top-l b { font-size: 14px; white-space: nowrap; }
+  .top .seed-chip { display: none; }
+  .hp-mini { white-space: nowrap; }
+  .por .portrait { width: 64px; height: 64px; }
+}

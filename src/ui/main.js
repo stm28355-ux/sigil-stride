@@ -15,7 +15,8 @@ import { PIECES, TILE_TYPES, tileValueText } from '../data/tiles.js';
 import { RELICS } from '../data/relics.js';
 import { CHAPTERS, RUN, BATTLES_PER_CHAPTER, CHALLENGE } from '../data/chapters.js';
 import { META_ORDER } from '../data/meta.js';
-import { ICONS, TILE_ICON, PLAYER, portrait } from './art.js';
+import { ICONS, TILE_ICON, PLAYER, portrait, relicIcon } from './art.js';
+import { installPatterns } from '../art/tiles.js';
 import { fxView, PHASE_TITLE } from './words.js';
 import { SFX, unlock, setVolume } from './sound.js';
 
@@ -166,7 +167,7 @@ function header() {
       dots += `<i class="dot ${i < r.step ? 'done' : i === r.step ? 'now' : ''} ${boss ? 'boss' : ''}"></i>`;
     }
   }
-  const relics = r.relics.map((k) => `<span class="relic-chip" title="${esc(RELICS[k].short)}">${esc(RELICS[k].name)}</span>`).join('');
+  const relics = r.relics.map((k) => `<span class="relic-chip" title="${esc(RELICS[k].short)}">${relicIcon(k)}${esc(RELICS[k].name)}</span>`).join('');
   return `<header class="top">
     <div class="top-l"><b>${ch && r.phase !== 'end' ? esc(ch.name) : '冒険の終わり'}</b><span class="dots">${dots}</span><span class="seed-chip">種 ${esc(r.seedText)}</span></div>
     <div class="top-m">${relics}</div>
@@ -176,8 +177,11 @@ function header() {
 }
 
 // ── 画面の切り替え ──
+const THEME = ['moss', 'bone', 'star'];
 function render() {
   floats.innerHTML = '';
+  // 背景の壁：冒険の中は章の色、挑戦は星の塔、ほかはふつう
+  document.body.dataset.theme = S.screen === 'run' && S.run && CHAPTERS[S.run.chapter] ? THEME[S.run.chapter] : S.screen === 'challenge' ? 'star' : 'base';
   if (S.screen !== 'title') S.ui.confirmNew = false;
   if (S.screen === 'title') renderTitle();
   else if (S.screen === 'help') renderHelp();
@@ -209,7 +213,7 @@ function renderTitle() {
   app.dataset.view = 'title';
   const builds = S.meta.builds.length;
   app.innerHTML = `<main class="screen s-title">
-    <div class="title-art">${demoBoard()}</div>
+    <div class="title-cast"><span class="hero">${PLAYER}</span><div class="title-art">${demoBoard()}</div><span class="boss-row">${['warden', 'lich', 'stareater'].map((l) => portrait(l)).join('')}</span></div>
     <h1>Sigil Stride<small>シジル・ストライド ─ 歩いて描く印の魔法</small></h1>
     <ul class="title-rules">
       <li><span class="tr-ic paint-sw"></span>歩くと床に色が付く</li>
@@ -251,7 +255,7 @@ function renderHelp() {
       <section><h3>歩く・塗る</h3><p>1歩＝1手。歩いたマスに色が付く。同じマスを何度通ってもよい。</p></section>
       <section><h3>放つ</h3><p>技の札の形が色の中にあり、自分がその形の上にいれば放てる。放つのは手を使わない。放つと色は今のマスだけ残る。</p></section>
       <section><h3>余り</h3><p>形に入らなかった色は「余り」。1マスごとに強さ +5%。</p></section>
-      <section><h3>敵</h3><p>敵の札に、次の行動と「あと何手」が出る。敵が2体なら、押すと狙いが変わる。${ICONS.sword()} 打つ：よけられない。盾で受ける。</p></section>
+      <section><h3>敵</h3><p>敵の札に、今の行動と「あと何手」が出る。その下は行動の一周（左が今。数字はダメージ、下は前の行動からの手数）。敵が2体なら、押すと狙いが変わる。${ICONS.sword()} 打つ：よけられない。盾で受ける。</p></section>
       <section><h3>予告のマス</h3><p>${ICONS.burst()} 赤：範囲攻撃。そこにいると当たり、色が全部消える。いなくても、そのマスの色は消える。${ICONS.flame()} 橙：炎が置かれる。${ICONS.rock()} 灰：岩が置かれる。マスの数字は「あと何手」。</p></section>
       <section><h3>罠</h3><p>${ICONS.flame()} 炎：入ると 3 のダメージ。 ${ICONS.rock()} 岩：入れない。数字は残りの手。</p></section>
       <section><h3>盾</h3><p>${ICONS.shield()} 盾はダメージを先に受ける。敵が動いた手の終わりに消えるので、攻撃の直前に張る。</p></section>
@@ -313,8 +317,8 @@ function bookTiles() {
 function bookRelics() {
   const { relics } = unlockedLists(S.meta.unlocked);
   return Object.entries(RELICS).map(([id, r]) => (relics.includes(id)
-    ? `<div class="bk-card"><div class="bk-icon relic-ic">◆</div><div><div class="bk-name">${r.name}</div><div class="bk-sub">${esc(r.short)}</div></div></div>`
-    : `<div class="bk-card unseen"><div class="bk-icon relic-ic">◇</div><div><div class="bk-name">？？？</div><div class="bk-sub">冒険を終えると開く</div></div></div>`)).join('');
+    ? `<div class="bk-card"><div class="bk-icon relic-ic">${relicIcon(id)}</div><div><div class="bk-name">${r.name}</div><div class="bk-sub">${esc(r.short)}</div></div></div>`
+    : `<div class="bk-card unseen"><div class="bk-icon relic-ic unseen-ic">${relicIcon(id)}</div><div><div class="bk-name">？？？</div><div class="bk-sub">冒険を終えると開く</div></div></div>`)).join('');
 }
 function renderBook() {
   app.dataset.view = 'book';
@@ -474,7 +478,7 @@ function viewPickSkill() {
 function viewPickRelic() {
   const r = S.run;
   return `<h2>${PHASE_TITLE.pickRelic}</h2><p class="sub">冒険の間ずっと効く</p>
-    <div class="cards">${r.offer.map((id, i) => `<button class="card relic" data-pick="${i}">${K(`<span class="card-key">${i + 1}</span>`)}<div class="card-name">${RELICS[id].name}</div><div class="card-text">${RELICS[id].short}</div></button>`).join('')}</div>
+    <div class="cards">${r.offer.map((id, i) => `<button class="card relic" data-pick="${i}">${K(`<span class="card-key">${i + 1}</span>`)}<div class="card-art relic-art">${relicIcon(id)}</div><div class="card-name">${RELICS[id].name}</div><div class="card-text">${RELICS[id].short}</div></button>`).join('')}</div>
     <div class="row-btns">${rerollBtn(r)}</div>`;
 }
 
@@ -486,7 +490,8 @@ function viewEnd() {
   const r = S.run;
   const lost = r.phase === 'over';
   const un = S.ui.newUnlock;
-  return `<div class="end ${lost ? 'lost' : 'won'}"><h2>${lost ? '倒れた…' : '冒険をやり遂げた！'}</h2>
+  const foe = lost && encounterOf(r, r.enc) ? encounterOf(r, r.enc).map((id) => portrait(ENEMIES[id].look)).join('') : '';
+  return `<div class="end ${lost ? 'lost' : 'won'}"><div class="end-art">${PLAYER}${foe}${lost ? '' : r.relics.map((id) => relicIcon(id)).join('')}</div><h2>${lost ? '倒れた…' : '冒険をやり遂げた！'}</h2>
     <p>${lost ? `${CHAPTERS[r.chapter] ? CHAPTERS[r.chapter].name : ''}で倒れた。` : ''}勝った戦い ${r.won}　技 ${r.pool.length}　秘宝 ${r.relics.length}　種 ${esc(r.seedText)}</p>
     ${un ? `<p class="unlock">${ICONS.plus()} 次の冒険から ${unlockName(un)} が出るようになった</p>` : ''}
     ${lost ? '' : '<p class="unlock">この床と技で「挑戦」ができるようになった</p>'}
@@ -513,7 +518,7 @@ function viewChallenge() {
       <div><div class="label">床（やり遂げた冒険）</div><div class="builds">${list}</div></div>
       <div><div class="label">相手（${K('Tab で切り替え・')}階は相手ごと）</div>${bossTabs}<div class="label">階（勝つと次の階が開く。HP ×${rules.enemyHp.toFixed(2)}・ダメージ ×${rules.enemyDmg.toFixed(2)}）</div><div class="row-btns lv-btns">${lvs.join('')}</div>
         ${enemyPreview(S.ch.boss, rules.foresight || 0, rules.enemyDmg, rules.enemyHp)}
-        <div class="label">秘宝</div><p class="relic-line">${b.relics.map((id) => `<span class="relic-chip">${RELICS[id].name}</span>`).join('') || 'なし'}</p></div>
+        <div class="label">秘宝</div><p class="relic-line">${b.relics.map((id) => `<span class="relic-chip">${relicIcon(id)}${RELICS[id].name}</span>`).join('') || 'なし'}</p></div>
       <div><div class="label">持ち込む技</div>${poolCards(b.pool, S.ch.sel, k)}</div>
     </div>
     <div class="row-btns"><button class="btn" data-act="title">もどる</button><button class="btn primary big" data-act="chFight" ${S.ch.sel.length ? '' : 'disabled'}>戦う${K('（F・Enter）')}</button></div>`;
@@ -1260,6 +1265,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // 起動
+installPatterns();
 loadSettings();
 render();
 // ブラウザの Tab で選んだ物を、黄色の印にもそろえる（Enter・Space で押されるのが同じ物になるように）

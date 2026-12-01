@@ -295,8 +295,8 @@ function bookEnemies() {
   return Object.entries(ENEMIES).map(([id, d]) => {
     const where = `${enemyChapter(id)}${d.boss ? '・ボス' : ''}`;
     if (!seen.has(id)) return `<div class="bk-card unseen"><div class="por">${portrait(d.look)}</div><div><div class="bk-name">？？？</div><div class="bk-sub">${where}・戦うと載る</div></div></div>`;
-    const acts = d.cycle.map((a) => `<li><span class="cd"><small>あと</small>${a.wait}</span>${a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
-    return `<div class="bk-card ${d.boss ? 'boss' : ''}"><div class="por">${portrait(d.look)}</div><div><div class="bk-name">${d.name}<span class="bk-hp">HP ${d.hp}</span></div><div class="bk-sub">${where}　行動はこの順にくり返す</div><ol class="bk-acts">${acts}</ol></div></div>`;
+    const acts = d.cycle.map((a) => `<li><span class="cd"><small>あと</small>${a.wait}</span><span class="act-fx">${a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</span></li>`).join('');
+    return `<div class="bk-card ${d.boss ? 'boss' : ''}"><div class="por">${portrait(d.look)}</div><div><div class="bk-name">${d.name}<span class="bk-hp">HP ${d.hp}</span><span class="bk-where">${where}</span></div><div class="bk-sub">行動順</div><ol class="bk-acts">${acts}</ol></div></div>`;
   }).join('');
 }
 function bookSkills() {
@@ -428,7 +428,7 @@ function viewPlace() {
 // ── 技を選ぶ ──
 function enemyPreview(id, foresight = 0, mul = 1, hpMul = 1) {
   const d = ENEMIES[id];
-  const rows = d.cycle.map((a) => `<li><span class="cd-chip">${a.wait + foresight}手</span>${a.fx.map((f) => { const v = fxView(f, mul); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
+  const rows = d.cycle.map((a) => `<li><span class="cd-chip">${a.wait + foresight}手</span><span class="act-fx">${a.fx.map((f) => { const v = fxView(f, mul); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</span></li>`).join('');
   const hp = Math.round(d.hp * hpMul);
   return `<div class="enemy-pre">${portrait(d.look)}<div><b>${d.name}</b><span class="hp-t">HP ${hp}</span><ol class="cycle">${rows}</ol></div></div>`;
 }

@@ -1,6 +1,6 @@
 {
   "name": "sigil-stride",
-  "version": "0.5.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "5×5 の床を歩いて塗り、塗った中にできた形で技を放つ、ターン制のローグライク",

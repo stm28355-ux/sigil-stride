@@ -4,7 +4,7 @@
 
 **遊ぶ：** https://stm28355-ux.github.io/sigil-stride/ （PC とスマホのブラウザ）
 
-## いまの中身（0.5.1）
+## いまの中身（1.0.0）
 
 - 全3章（苔の回廊・骨の書庫・星の塔）。章は戦い3つとボス（章ごとに2体から）。戦いは毎回「やさしい方」と「むずかしい方」から選ぶ。むずかしい方に勝つと技を1つ覚える
 - 技 13（始めは 突き・鉤・壁・稲妻 ＋ 始めに選ぶ1つ。ボスの後に1つ覚える）
@@ -42,7 +42,7 @@
 - `src/data/` 技・敵・効果マス・秘宝・章・解禁の順
 - `src/bots/` ボット4つ（でたらめ・素直・人らしい・先読み）
 - `tools/measure.mjs` ボットで戦いを測る（`npm run measure`）、`tools/runsim.mjs` 冒険を通して測る、`tools/chsim.mjs` 挑戦の階ごとの強さ
-- `docs/plan.md` 企画（正）、`docs/decisions.md` 決めたこと、`docs/status.md` 今の状況
+- `docs/plan.md` 企画（正）、`docs/decisions.md` 決めたこと、`docs/status.md` 今の状況、`docs/retrospective.md` 作りのふり返り
 
 ```
 npm test

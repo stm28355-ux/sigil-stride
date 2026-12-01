@@ -547,3 +547,12 @@ html { background: #10121c; }
   .enemies .enemy { padding: 6px 8px; }
   .cards.pool.many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* 1.0.0：操作の表は遊び方の枠と同じ色。図鑑の行動は、効果が2つでも始まりをそろえる */
+.keys-table { background: #1f2338e6; }
+.keys-table thead th { background: #2a2f4c; }
+.bk-acts li, .cycle li { display: grid; grid-template-columns: 44px 1fr; align-items: start; gap: 6px; }
+.cycle li { grid-template-columns: 34px 1fr; }
+.bk-acts .cd, .cycle .cd-chip { padding-top: 3px; }
+.act-fx { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.bk-name { flex-wrap: wrap; }
+.bk-where { font-size: 12px; font-weight: 600; color: var(--muted); }

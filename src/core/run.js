@@ -92,10 +92,12 @@ const clone = (r) => ({
   used: r.used.slice(), choices: r.choices.slice(),
 });
 
-// 引き直しでは、今の候補を除いて引く（足りなければ戻す）
+// 引き直しでは、今の候補を除いて引く。残りが足りなければ、残りを全部入れて、足りない分だけ前の候補から引く
 function drawFresh(run, list, k, prev = []) {
   const rest = list.filter((x) => !prev.includes(x));
-  return rest.length >= k ? drawFrom(run, rest, k) : drawFrom(run, list, k);
+  if (rest.length >= k) return drawFrom(run, rest, k);
+  const back = list.filter((x) => prev.includes(x));
+  return [...rest, ...drawFrom(run, back, Math.min(k - rest.length, back.length))];
 }
 
 function offerTiles(run, prev = []) {

@@ -389,3 +389,8 @@ h2 small { display: inline; margin-left: 0.8em; }
   :root { --cell: min(15.5vw, 74px); }
 }
 .bk-list .card:hover { border-color: var(--line); }
+/* 技が4つのとき（四の書）、PC の低い画面でも4枚目まで見える。持ち込みの「戦う」は下に貼りつく */
+@media (min-width: 861px) {
+  .skills.n4 .skill { grid-template-columns: 46px 1fr auto; grid-template-areas: 'art name nums' 'art st st' 'art left left'; padding: 4px 10px; min-height: 0; }
+  .s-loadout .row-btns, .s-challenge .row-btns { position: sticky; bottom: 0; background: var(--bg); margin: 0; padding: 10px 0; z-index: 4; }
+}

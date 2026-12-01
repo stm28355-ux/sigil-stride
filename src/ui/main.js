@@ -65,6 +65,7 @@ function loadRun() {
     if (!d || !d.run || d.run.v !== 2) return false;
     S.run = d.run;
     S.mode = 'run';
+    if (S.run.phase === 'place') { S.ui.ghost = [2, 2]; S.ui.rot = 0; }
     S.blog = '';
     S.battle = null;
     if (S.run.phase === 'battle') {
@@ -176,6 +177,7 @@ function header() {
 // ── 画面の切り替え ──
 function render() {
   floats.innerHTML = '';
+  if (S.screen !== 'title') S.ui.confirmNew = false;
   if (S.screen === 'title') renderTitle();
   else if (S.screen === 'help') renderHelp();
   else if (S.screen === 'book') renderBook();
@@ -649,7 +651,7 @@ function drawSide(s) {
       <div class="me-stats"><span class="pill blk">${ICONS.shield()} 盾 ${s.block}</span><span class="pill">${s.turn} 手目</span><span class="pill paint-pill">色 ${paintCnt}</span>
       ${isRage(s) ? '<span class="pill rage">怒り：ダメージ2倍</span>' : rageIn <= 10 ? `<span class="pill warn">あと ${rageIn}手で敵が怒る</span>` : ''}</div>
     </div>
-    <div class="skills">${cards}</div>
+    <div class="skills n${s.skills.length}">${cards}</div>
     ${canSweep(s) ? `<button class="btn sweep" data-act="sweep">${ICONS.broom()} 払う（${K('E・')}1手${s.rules.sweepHeal ? `・HP+${Math.floor((paintCnt - 1) * s.rules.sweepHeal)}` : ''}）</button>` : ''}
     <p class="keys kbd">歩く：WASD・矢印・隣のマス　放つ：1〜${s.skills.length}・Space・右クリック${s.enemies.length > 1 ? '　狙い：Q・Tab・ホイール' : ''}</p>`;
 }
@@ -692,6 +694,10 @@ function doAct(a) {
   renderBattle(false);
   effects(r.ev);
   moreEffects(prev, r.s, a);
+  if (r.s.over === 'win' && S.mode === 'challenge') {
+    const b = S.meta.builds[S.ch.bi];
+    if (b) { b.best = Math.max(b.best || 0, S.ch.lv); save(); }
+  }
   if (r.s.over) {
     setTimeout(() => { if (S.battle !== r.s) return; S.ui.result = r.s.over; drawResult(); (r.s.over === 'win' ? SFX.win : SFX.lose)(); }, 650);
   }
@@ -1106,7 +1112,7 @@ function moveFocus(dx, dy) {
     const along = vx * dx + vy * dy;
     if (along <= 4) continue;
     const side = Math.abs(vx * dy) + Math.abs(vy * dx);
-    const sc = along + side * 2.5;
+    const sc = along + side * (S.ui.showSettings ? 0.4 : 2.5);
     if (sc < bs) { bs = sc; best = el; }
   }
   if (best) { S.ui.focus = navKey(best); SFX.click(); showFocus(); }
@@ -1182,7 +1188,14 @@ document.addEventListener('keydown', (e) => {
     }
     if (k === 'q') { S.ui.rot--; render(); return; }
     if (k === 'e' || k === 'r') { S.ui.rot++; render(); return; }
-    if (ok) { e.preventDefault(); if (!S.ui.ghost) S.ui.ghost = [2, 2]; doPlace(); return; }
+    if (ok) {
+      e.preventDefault();
+      const f = focusedEl();
+      if (f && f.dataset.act) { pressFocus(); return; }
+      if (!S.ui.ghost) { S.ui.ghost = [2, 2]; render(); return; }
+      doPlace();
+      return;
+    }
     if (k === 'x' || k === 'backspace') { onAction('backPick'); return; }
     if (k === 'z') { onAction('skipPlace'); return; }
     return;

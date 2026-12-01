@@ -128,12 +128,22 @@ test('決まりの切り替え：塗ったマスは通れない・払う', () =>
   assert.equal(r.s.turn, s.turn + 1, '払うのは1手');
 });
 
-test('盾は上限まで、ダメージを先に受ける', () => {
+test('盾は上限まで、ダメージを先に受け、敵が動いた手の終わりに消える', () => {
   let s = createBattle({ enemies: ['slime'], skills: ['wall'], start: idx(0, 0), rules: { startBlock: 20 } });
   assert.equal(s.block, 15);
-  s = run(s, 'DWA').s; // 田の字、3手目で打つ 4
-  assert.equal(s.hp, 40);
-  assert.equal(s.block, 11);
+  s = run(s, 'DW').s;
+  assert.equal(s.block, 15, '敵が動かない手では残る');
+  const r = act(s, 'A'); // 3手目で打つ 4
+  assert.equal(r.s.hp, 40);
+  assert.equal(r.s.block, 0, '残りの 11 は消える');
+  assert.ok(r.ev.some((e) => e.t === 'blockfade' && e.amt === 11));
+});
+
+test('HP は 0 より下がらず、受けた数ははみ出しを数えない', () => {
+  ENEMIES._big = { name: '大', hp: 99, look: 'slime', cycle: [{ wait: 1, fx: [{ k: 'hit', dmg: 50 }] }] };
+  const t = act(createBattle({ enemies: ['_big'], skills: ['thrust'], hp: 10 }), 'W').s;
+  assert.equal(t.hp, 0);
+  assert.equal(t.stats.taken, 10);
 });
 
 test('同じ行動の文字列は、いつも同じ結果（再現できる）', () => {

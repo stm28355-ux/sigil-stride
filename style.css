@@ -88,9 +88,11 @@ h2 small { display: inline; margin-left: 0.8em; }
 .cell.paint { background: var(--paint-bg); box-shadow: inset 0 0 0 2px #46e0b8aa; }
 .cell.pv { box-shadow: inset 0 0 0 4px var(--sigil-hi); }
 .cell.paint.pv { box-shadow: inset 0 0 0 4px var(--sigil-hi), inset 0 0 0 8px #46e0b866; }
+.cell.near { outline: 1px solid #ffffff30; outline-offset: -1px; }
 .cell.rock { background: #565b6b; }
-.cell.fire { background: #5a2a1c; }
-.cell.fire.paint { background: linear-gradient(#5a2a1ccc, #5a2a1ccc), var(--paint-bg); }
+.cell.fire { background: #5a2a1c; outline: 3px solid var(--orange); outline-offset: -3px; }
+.cell.fire.paint { background: var(--paint-bg); }
+.board, .cell, .btn, .card, .skill, .enemy, .pad button { touch-action: manipulation; }
 /* 攻撃が来るマス：赤い斜線＋枠 */
 .cell.thr::after { content: ''; position: absolute; inset: 0; border-radius: 9px; pointer-events: none; }
 .cell.thr-area::after { background: repeating-linear-gradient(135deg, #ff5a5a44 0 7px, transparent 7px 14px); box-shadow: inset 0 0 0 3px #ff5a5a; }
@@ -98,7 +100,8 @@ h2 small { display: inline; margin-left: 0.8em; }
 .cell.thr-rock::after { background: repeating-linear-gradient(135deg, #c0c4d033 0 7px, transparent 7px 14px); box-shadow: inset 0 0 0 3px #c0c4d0; }
 .cell.thr-now::after { animation: pulse 0.9s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
-.thr-n { position: absolute; right: 4px; top: 2px; font-size: 15px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; z-index: 3; }
+.thr-n { position: absolute; right: 3px; top: 2px; font-size: 15px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; z-index: 3; display: flex; align-items: center; gap: 1px; background: #0008; border-radius: 7px; padding: 0 4px 0 2px; }
+.thr-n .ic { width: 15px; height: 15px; }
 .cell.thr-area .thr-n { color: #ffd0d0; }
 .player { position: absolute; inset: 8%; z-index: 4; display: flex; align-items: center; justify-content: center; }
 .player .player-svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px #0008); }
@@ -107,8 +110,8 @@ h2 small { display: inline; margin-left: 0.8em; }
 .tile-badge b { font-weight: 600; color: #fff; }
 .cell.me .tile-badge { opacity: 0.85; }
 .hz { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; }
-.hz-fire { right: 3px; bottom: 3px; }
-.hz-fire .ic { width: 26px; height: 26px; }
+.hz-fire { right: 2px; bottom: 2px; }
+.hz-fire .ic { width: 32px; height: 32px; }
 .hz-rock { inset: 10%; }
 .hz-rock .ic { width: 80%; height: 80%; }
 .hz b { position: absolute; right: -2px; bottom: -2px; font-size: 12px; background: #000a; border-radius: 6px; padding: 0 4px; }
@@ -153,6 +156,13 @@ h2 small { display: inline; margin-left: 0.8em; }
 .fx-fire { color: #ffb36a; }
 .fx-rock { color: #d0d4e0; }
 .fx-guard { color: #9cc8ff; }
+.fx.raged { color: #fff; background: #b02a2a; }
+.btn.danger { background: #8a2a2a; border-color: #d05a5a; }
+.board.static .tile-badge { font-size: 9px; padding: 0 2px 0 1px; left: 2px; bottom: 2px; border-width: 1.5px; }
+.board.static .tile-badge .ic { width: 13px; height: 13px; }
+.board.placing .tile-badge { font-size: 11px; }
+.board.placing .tile-badge .ic { width: 18px; height: 18px; }
+@media (hover: none) { .kbd { display: none; } }
 .cd { margin-left: auto; font-size: 24px; font-weight: 800; line-height: 1; display: inline-flex; align-items: baseline; gap: 2px; }
 .cd small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .cd.now { color: #ff6a6a; }
@@ -281,8 +291,11 @@ h2 small { display: inline; margin-left: 0.8em; }
   .skill { grid-template-columns: 1fr; grid-template-areas: 'art' 'name' 'st' 'left'; text-align: center; justify-items: center; flex: 1; padding: 6px 4px; min-height: 0; }
   .sk-nums { display: none; }
   .skill .st.ready { font-size: 14px; flex-direction: column; gap: 0; }
-  .pad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-areas: '. up .' 'left down right'; }
-  .pad button { height: 42px; }
+  .pad { display: none; }
+  .enemy .fx small { display: none; }
+  .board.placing { --cell: min(17vw, 70px); }
+  .board.static { --cell: min(12vw, 50px); }
+  .s-loadout .row-btns { position: sticky; bottom: 0; background: var(--bg); margin: 0; padding: 10px 0; }
   .pad [data-move=W] { grid-area: up; } .pad [data-move=A] { grid-area: left; } .pad [data-move=S] { grid-area: down; } .pad [data-move=D] { grid-area: right; }
   .keys { display: none; }
   .loadout-wrap { grid-template-columns: 1fr; }

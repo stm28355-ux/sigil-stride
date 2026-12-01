@@ -60,10 +60,10 @@ export const ENEMIES = {
     ],
   },
   knight: {
-    name: '骨の騎士', hp: 100, look: 'knight',
+    name: '骨の騎士', hp: 90, look: 'knight',
     cycle: [
       { wait: 3, fx: [{ k: 'guard', block: 8 }] },
-      { wait: 2, fx: [{ k: 'area', at: 'half', dmg: 9 }] },
+      { wait: 2, fx: [{ k: 'area', at: 'half', dmg: 8 }] },
       { wait: 2, fx: [{ k: 'hit', dmg: 6 }] },
       { wait: 2, fx: [{ k: 'area', at: 'prow', dmg: 7 }] },
     ],

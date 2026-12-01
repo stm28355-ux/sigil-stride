@@ -28,6 +28,7 @@ const S = {
   run: null,
   battle: null,
   blog: '',
+  brules: null,
   settings: { volume: 0.5, blockPainted: false, sweep: false, sweepHeal: 0.5 },
   ui: { hoverSlot: -1, rot: 0, ghost: null, sel: [], result: null, showSettings: false, casted: false },
 };
@@ -36,7 +37,7 @@ const S = {
 function save() {
   try {
     localStorage.setItem(SET_KEY, JSON.stringify(S.settings));
-    if (S.run && !['over', 'end'].includes(S.run.phase)) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: VERSION, run: S.run, blog: S.blog }));
+    if (S.run && !['over', 'end'].includes(S.run.phase)) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: VERSION, run: S.run, blog: S.blog, brules: S.brules }));
     else localStorage.removeItem(SAVE_KEY);
   } catch { /* 保存できなくても遊べる */ }
 }
@@ -52,7 +53,10 @@ function loadRun() {
     S.blog = '';
     S.battle = null;
     if (S.run.phase === 'battle') {
-      S.battle = createBattle(battleSetup(S.run));
+      // 戦いを始めたときの決まりで作り直す（設定を変えても、途中の戦いは変わらない）
+      S.brules = d.brules || battleSetup(S.run).rules;
+      S.battle = createBattle({ ...battleSetup(S.run), rules: S.brules });
+      S.ui.casted = /[1-4]/.test(d.blog || '');
       for (const a of d.blog || '') { const r = act(S.battle, a); if (r.ok) { S.battle = r.s; S.blog += a; } }
       if (S.battle.over) S.ui.result = S.battle.over;
     }
@@ -135,7 +139,7 @@ function header() {
   return `<header class="top">
     <div class="top-l"><b>${ch ? esc(ch.name) : '冒険の終わり'}</b><span class="dots">${dots}</span></div>
     <div class="top-m">${relics}</div>
-    <div class="top-r"><span class="hp-mini">HP ${S.battle ? S.battle.hp : r.hp}/${r.maxHp}</span>
+    <div class="top-r"><span class="hp-mini">HP ${Math.max(0, S.battle ? S.battle.hp : r.hp)}/${r.maxHp}</span>
       <button class="icon-btn" data-act="settings" aria-label="設定">${ICONS.gear()}</button></div>
   </header>`;
 }
@@ -171,7 +175,7 @@ function renderTitle() {
     </ul>
     <div class="title-btns">
       ${hasSave() ? '<button class="btn primary" data-act="continue">続きから</button>' : ''}
-      <button class="btn ${hasSave() ? '' : 'primary'}" data-act="new">冒険を始める</button>
+      <button class="btn ${hasSave() ? '' : 'primary'} ${S.ui.confirmNew ? 'danger' : ''}" data-act="new">${S.ui.confirmNew ? '今の冒険を消して始める' : '冒険を始める'}</button>
       <button class="btn" data-act="help">遊び方</button>
       <button class="btn" data-act="settings">設定</button>
     </div>
@@ -198,10 +202,12 @@ function renderHelp() {
       <section><h3>歩く・塗る</h3><p>WASD・矢印・隣のマスを押すと1歩。1歩＝1手。歩いたマスに色が付く。同じマスを何度通ってもよい。</p></section>
       <section><h3>放つ</h3><p>技の札の形が色の中にあり、自分がその形の上にいれば放てる（1〜4 キー・Space・札を押す）。放つのは手を使わない。放つと色は今のマスだけ残る。</p></section>
       <section><h3>余り</h3><p>形に入らなかった色は「余り」。1マスごとに強さ +5%。</p></section>
-      <section><h3>敵</h3><p>敵の札に、次の行動と「あと何手」が出る。赤いマスは範囲攻撃。そこにいると当たり、色が全部消える。いなくても、そのマスの色は消える。</p></section>
-      <section><h3>罠</h3><p>${ICONS.flame()} 炎：入ると 3 のダメージ。 ${ICONS.rock()} 岩：入れない。数字は残りの手。</p></section>
-      <section><h3>効果マス</h3><p>${ICONS.bolt()} 力：形に入ると強さ＋ ${ICONS.shield()} 盾：形に入ると盾＋ ${ICONS.heart()} 癒：塗ると回復 ${ICONS.hourglass()} 時：形に入ると狙った敵が1手遅れる</p></section>
-      <section><h3>冒険</h3><p>戦いに勝つと効果マスを1つもらい、床に置く（回せる・上書きできる）。章のボスに勝つと、新しい技とレリック。40手を越えると敵が怒る。</p></section>
+      <section><h3>敵</h3><p>敵の札に、次の行動と「あと何手」が出る。敵が2体なら、押すと狙いが変わる。${ICONS.sword()} 打つ：よけられない。盾で受ける。</p></section>
+      <section><h3>予告のマス</h3><p>${ICONS.burst()} 赤：範囲攻撃。そこにいると当たり、色が全部消える。いなくても、そのマスの色は消える。${ICONS.flame()} 橙：炎が置かれる。${ICONS.rock()} 灰：岩が置かれる。マスの数字は「あと何手」。</p></section>
+      <section><h3>罠</h3><p>${ICONS.flame()} 炎：入ると 3 のダメージ（置かれた時に上にいても 3）。 ${ICONS.rock()} 岩：入れない。数字は残りの手。</p></section>
+      <section><h3>盾</h3><p>${ICONS.shield()} 盾はダメージを先に受ける。敵が動いた手の終わりに消えるので、攻撃の直前に張る。</p></section>
+      <section><h3>効果マス</h3><p>${ICONS.bolt()} 力：形に入ると強さ＋ ${ICONS.shield()} 盾：形に入ると盾＋ ${ICONS.heart()} 癒：まだ色のないマスを塗ったとき回復 ${ICONS.hourglass()} 時：形に入ると狙った敵が1手遅れる</p></section>
+      <section><h3>冒険</h3><p>戦いに勝つと効果マスを1つもらい、床に置く（回せる・上書きできる）。章のボスに勝つと、新しい技とレリック。40手目からは敵が怒り、ダメージが2倍。</p></section>
     </div>
     <button class="btn primary" data-act="title">もどる</button></main>`;
 }
@@ -223,13 +229,13 @@ function settingsPanel() {
 function viewPickTile() {
   const r = S.run;
   return `<h2>${PHASE_TITLE.pickTile}</h2>
+    <div class="row-btns top-btns"><button class="btn" data-act="reroll" ${r.rerolls > 0 ? '' : 'disabled'}>引き直す（残り ${r.rerolls}）</button></div>
     <div class="pick-wrap"><div class="cards">${r.offer.map(pieceCard).join('')}</div>
-    <div class="side-board"><div class="label">今の床</div>${staticBoard(r.tiles)}</div></div>
-    <div class="row-btns"><button class="btn" data-act="reroll" ${r.rerolls > 0 ? '' : 'disabled'}>引き直す（残り ${r.rerolls}）</button></div>`;
+    <div class="side-board"><div class="label">今の床</div>${staticBoard(r.tiles)}</div></div>`;
 }
 
 function staticBoard(tiles, extra = {}) {
-  let h = `<div class="board static ${extra.cls || ''}">`;
+  let h = `<div class="board static ${extra.cls || ''}" style="${extra.style || ''}">`;
   for (let y = N - 1; y >= 0; y--) for (let x = 0; x < N; x++) {
     const i = idx(x, y);
     const cls = extra.cellCls ? extra.cellCls(i) : '';
@@ -260,6 +266,7 @@ function viewPlace() {
   const gs = new Set(g ? g.cells : []);
   const board = staticBoard(r.tiles, {
     cls: 'placing',
+    style: `--tc:${tt.color}`,
     cellCls: (i) => (gs.has(i) ? (r.tiles[i] ? 'ghost over' : 'ghost') : ''),
     inner: (i) => (gs.has(i) ? `<span class="ghost-badge" style="--tc:${tt.color}">${ICONS[TILE_ICON[p.t]](tt.color)}</span>` : ''),
   });
@@ -267,9 +274,9 @@ function viewPlace() {
     <div class="place-wrap">${board}
     <div class="place-side">
       <div class="card mini-card" style="--tc:${tt.color}">${miniShape(p.art, tt.color, 22)}<div>${tt.short}</div></div>
-      <p class="hint">マスを押すと、そこにかけらが来る。もう一度押すと置く。<br>R：回す　Enter：置く</p>
+      <p class="hint">マスを押すと、そこにかけらが来る。かけらの上を押すと置く（PC はマウスを乗せるだけで来る）。<span class="kbd"><br>R：回す　矢印：動かす　Enter：置く</span></p>
       <div class="col-btns">
-        <button class="btn" data-act="rotate">回す（R）</button>
+        <button class="btn" data-act="rotate">回す<span class="kbd">（R）</span></button>
         <button class="btn primary" data-act="placeHere" ${g ? '' : 'disabled'}>ここに置く</button>
         <button class="btn" data-act="backPick">選び直す</button>
         <button class="btn ghosty" data-act="skipPlace">置かない</button>
@@ -279,24 +286,30 @@ function viewPlace() {
 }
 
 // ── 技を選ぶ ──
-function enemyPreview(id) {
+function enemyPreview(id, foresight = 0) {
   const d = ENEMIES[id];
-  const rows = d.cycle.map((a, i) => `<li><span class="cd-chip">${a.wait}手</span>${a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
+  const rows = d.cycle.map((a, i) => `<li><span class="cd-chip">${a.wait + foresight}手</span>${a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('')}</li>`).join('');
   return `<div class="enemy-pre">${portrait(d.look)}<div><b>${d.name}</b><span class="hp-t">HP ${d.hp}</span><ol class="cycle">${rows}</ol></div></div>`;
 }
 
 function viewLoadout() {
   const r = S.run;
   const k = slots(r);
-  if (!S.ui.sel.length) S.ui.sel = r.loadout.filter((x) => r.pool.includes(x)).slice(0, k);
+  // 画面に入った時だけ、前の持ち込み（足りなければ技の順）で埋める。全部外したら外したまま
+  if (!S.ui.selInit) {
+    const prev = r.loadout.filter((x) => r.pool.includes(x));
+    S.ui.sel = [...prev, ...r.pool.filter((x) => !prev.includes(x))].slice(0, k);
+    S.ui.selInit = true;
+  }
   const boss = isBoss(r);
+  const foresight = battleRules(r, ruleSettings()).foresight || 0;
   return `<h2>${boss ? 'ボス戦 ─ ' : ''}${PHASE_TITLE.loadout}<small>${S.ui.sel.length} / ${k}</small></h2>
     <div class="loadout-wrap">
-      <div class="enemies-pre"><div class="label">次の敵（行動はこの順にくり返す）</div>${currentEnemies(r).map(enemyPreview).join('')}</div>
+      <div class="enemies-pre"><div class="label">次の敵（行動はこの順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight)).join('')}</div>
       <div><div class="label">技（押して選ぶ）</div><div class="cards pool">${r.pool.map((id) => skillCard(id, `data-toggle="${id}"`, S.ui.sel.includes(id) ? `<span class="sel-badge">${S.ui.sel.indexOf(id) + 1}</span>` : '').replace('class="card skillcard"', `class="card skillcard ${S.ui.sel.includes(id) ? 'on' : ''}"`)).join('')}</div></div>
       <div class="side-board"><div class="label">床</div>${staticBoard(r.tiles)}</div>
     </div>
-    <div class="row-btns"><button class="btn primary big" data-act="fight" ${S.ui.sel.length ? '' : 'disabled'}>戦う（Enter）</button></div>`;
+    <div class="row-btns"><button class="btn primary big" data-act="fight" ${S.ui.sel.length ? '' : 'disabled'}>戦う<span class="kbd">（Enter）</span></button></div>`;
 }
 
 function viewPickSkill() {
@@ -317,7 +330,7 @@ function viewEnd() {
   const r = S.run;
   const lost = r.phase === 'over';
   return `<div class="end ${lost ? 'lost' : 'won'}"><h2>${lost ? '倒れた…' : '試作はここまで'}</h2>
-    <p>勝った戦い ${r.won}　覚えた技 ${r.pool.length}　レリック ${r.relics.length}</p>
+    <p>勝った戦い ${r.won}　技 ${r.pool.length}　レリック ${r.relics.length}</p>
     ${lost ? '' : '<p>章1 と 章2 の頭まで遊べる試作です。遊んでくださって、ありがとうございます。</p>'}
     <div class="side-board">${staticBoard(r.tiles)}</div>
     <div class="row-btns"><button class="btn primary" data-act="new">もう一度</button><button class="btn" data-act="title">タイトルへ</button></div></div>`;
@@ -344,7 +357,7 @@ function renderBattle(full) {
   drawSide(s);
   drawResult();
   const hp = app.querySelector('.hp-mini');
-  if (hp) hp.textContent = `HP ${s.hp}/${s.maxHp}`;
+  if (hp) hp.textContent = `HP ${Math.max(0, s.hp)}/${s.maxHp}`;
 }
 
 function threats(s) {
@@ -367,10 +380,11 @@ function threats(s) {
 }
 
 function previewMask(s) {
-  const slot = S.ui.hoverSlot >= 0 ? S.ui.hoverSlot : bestSlot(s);
-  if (slot < 0) return 0;
-  const o = castOption(s, slot);
-  return o ? o.mask : 0;
+  // 乗せた札が放てるならその形、放てないなら一番強い札の形（使うマスはいつも盤に出す）
+  const h = S.ui.hoverSlot >= 0 ? castOption(s, S.ui.hoverSlot) : null;
+  if (h) return h.mask;
+  const b = bestSlot(s);
+  return b >= 0 ? castOption(s, b).mask : 0;
 }
 function bestSlot(s) {
   let best = -1, sc = -1;
@@ -397,14 +411,14 @@ function drawBoard(s) {
     let inner = tileBadge(s.tiles[i]);
     if (s.fire[i] > 0) inner += `<span class="hz hz-fire">${ICONS.flame()}<b>${s.fire[i]}</b></span>`;
     if (s.rock[i] > 0) inner += `<span class="hz hz-rock">${ICONS.rock()}<b>${s.rock[i]}</b></span>`;
-    if (t) inner += `<span class="thr-n">${t.cd}</span>`;
+    if (t) inner += `<span class="thr-n">${{ area: ICONS.burst(), fire: ICONS.flame(), rock: ICONS.rock() }[t.k]}${t.cd}</span>`;
     if (i === s.pos) inner += `<span class="player">${PLAYER}</span>`;
     h += `<div class="${cls.join(' ')}" data-cell="${i}">${inner}</div>`;
   }
   el.innerHTML = h;
   const banner = document.getElementById('banner');
   banner.innerHTML = !S.ui.casted && S.run.won === 0 && !s.over
-    ? '歩くと色が付く。札の形ができて、その上に立ったら <b>1〜3</b> か <b>Space</b> で放つ。<span class="b-red">赤いマス</span>には攻撃が来る'
+    ? '歩くと色が付く。札の形ができて、その上に立ったら<span class="kbd"> <b>1〜3</b>・<b>Space</b>・</span>札を押して放つ。<span class="b-red">赤いマス</span>には攻撃が来る'
     : '';
   banner.style.display = banner.innerHTML ? '' : 'none';
 }
@@ -415,14 +429,16 @@ function drawEnemies(s) {
     const d = ENEMIES[e.id];
     const a = currentAction(e);
     const next = d.cycle[(e.ai + 1) % d.cycle.length];
-    const fx = a.fx.map((f) => { const v = fxView(f); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('');
+    // 行動のときに怒っているなら、2倍の数を出す
+    const mul = s.turn + e.cd >= s.rules.rageTurn ? s.rules.rageMul : 1;
+    const fx = a.fx.map((f) => { const v = fxView(f, mul); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('');
     const nfx = next.fx.map((f) => fxView(f).icon).join('');
     const dead = e.hp <= 0;
     return `<button class="enemy ${k === s.target && !dead ? 'target' : ''} ${dead ? 'dead' : ''}" data-target="${k}" id="enemy-${k}">
       <div class="por">${portrait(d.look)}</div>
       <div class="e-main"><div class="e-name">${d.name}${e.block ? `<span class="e-block">${ICONS.guardE()}${e.block}</span>` : ''}</div>
       ${hpBar(e.hp, e.maxHp, 'enemy-hp')}
-      ${dead ? '<div class="e-dead">倒した</div>' : `<div class="intent">${fx}<span class="cd ${e.cd <= 1 ? 'now' : ''}"><small>あと</small>${e.cd}</span></div><div class="e-next">次 ${nfx}</div>`}</div>
+      ${dead ? '<div class="e-dead">倒した</div>' : s.over ? '' : `<div class="intent">${fx}<span class="cd ${e.cd <= 1 ? 'now' : ''}"><small>あと</small>${e.cd}</span></div><div class="e-next">次 ${nfx}</div>`}</div>
       ${k === s.target && !dead && s.enemies.length > 1 ? '<span class="tgt-tag">狙い</span>' : ''}
     </button>`;
   }).join('');
@@ -444,7 +460,7 @@ function drawSide(s) {
       st = `<div class="st ready">放てる ${parts.join(' ')}</div>${o.left ? `<div class="left">余り ${o.left}（+${Math.round(o.left * s.rules.leftoverRate * 100)}%）</div>` : ''}`;
     } else {
       const x = rs[i];
-      st = `<div class="st">${x ? `あと <b>${x.d}</b> 手` : '6手以上'}</div>`;
+      st = s.over ? '' : `<div class="st">${x ? `あと <b>${x.d}</b> 手` : '7手以上'}</div>`;
     }
     return `<button class="skill ${o ? 'ready' : ''}" data-cast="${i}"><span class="key">${i + 1}</span>
       <div class="sk-art">${miniShape(sk.art, o ? 'var(--sigil-hi)' : 'var(--sigil)', 14)}</div>
@@ -458,8 +474,8 @@ function drawSide(s) {
       ${isRage(s) ? '<span class="pill rage">怒り：ダメージ2倍</span>' : rageIn <= 10 ? `<span class="pill warn">あと ${rageIn}手で敵が怒る</span>` : ''}</div>
     </div>
     <div class="skills">${cards}</div>
-    ${canSweep(s) && (s.rules.sweep) ? `<button class="btn sweep" data-act="sweep">${ICONS.broom()} 払う（E・1手${s.rules.sweepHeal ? `・HP+${Math.floor((paintCnt - 1) * s.rules.sweepHeal)}` : ''}）</button>` : ''}
-    <p class="keys">WASD・矢印：歩く　1〜${s.skills.length}・Space：放つ　Tab：狙いを変える</p>`;
+    ${canSweep(s) ? `<button class="btn sweep" data-act="sweep">${ICONS.broom()} 払う（E・1手${s.rules.sweepHeal ? `・HP+${Math.floor((paintCnt - 1) * s.rules.sweepHeal)}` : ''}）</button>` : ''}
+    <p class="keys kbd">WASD・矢印：歩く　1〜${s.skills.length}・Space：放つ${s.enemies.length > 1 ? '　Tab・敵を押す：狙いを変える' : ''}</p>`;
 }
 const countBits = (m) => { let c = 0; while (m) { m &= m - 1; c++; } return c; };
 
@@ -476,7 +492,7 @@ function drawResult() {
     <div class="res-grid"><span>手数</span><b>${s.turn}</b><span>与えた</span><b>${s.stats.dealt}</b><span>受けた</span><b>${s.stats.taken}</b>
     <span>範囲をよけた</span><b>${s.stats.areas ? `${s.stats.areas - s.stats.areaHits} / ${s.stats.areas}` : '-'}</b></div>
     ${win ? `<p>HP +${heal}</p>` : ''}
-    <button class="btn primary big" data-act="afterBattle">${win ? '次へ（Enter）' : '結果へ'}</button></div></div>`;
+    <button class="btn primary big" data-act="afterBattle">${win ? '次へ<span class="kbd">（Enter）</span>' : '結果へ'}</button></div></div>`;
 }
 
 // ── 戦いの行動と演出 ──
@@ -507,14 +523,20 @@ function shake(id, cls = 'shake') {
   void el.offsetWidth;
   el.classList.add(cls);
 }
+// 同じ所に続けて出す数字は、2つ目から下へずらし、少し遅らせる
+const floatCount = new Map();
 function floatAt(el, text, cls) {
   if (!el) return;
   const r = el.getBoundingClientRect();
+  const n = floatCount.get(el.id || el) || 0;
+  floatCount.set(el.id || el, n + 1);
+  setTimeout(() => floatCount.delete(el.id || el), 500);
   const f = document.createElement('div');
   f.className = 'float ' + cls;
   f.innerHTML = text;
   f.style.left = r.left + r.width / 2 + 'px';
-  f.style.top = r.top + r.height * 0.35 + window.scrollY + 'px';
+  f.style.top = r.top + r.height * 0.35 + n * 28 + window.scrollY + 'px';
+  f.style.animationDelay = n * 0.15 + 's';
   floats.appendChild(f);
   setTimeout(() => f.remove(), 1100);
 }
@@ -536,6 +558,7 @@ function effects(ev) {
       case 'hurt': if (e.dmg > 0) { floatAt(me(), `−${e.dmg}`, 'f-hurt'); SFX.hurt(); shake('board'); } if (e.absorbed) floatAt(me(), `盾 ${e.absorbed}`, 'f-block'); break;
       case 'heal': if (e.amt > 0) { floatAt(me(), `+${e.amt}`, 'f-heal'); SFX.heal(); } break;
       case 'block': if (e.gain > 0) { floatAt(me(), `盾 +${e.gain}`, 'f-block'); SFX.block(); } break;
+      case 'blockfade': floatAt(me(), `盾が消えた`, 'f-block'); break;
       case 'area': flashMask(e.mask, 'areaflash'); SFX.area(); if (!e.hit) { if (e.lost) floatAt(me(), `よけた<small>色 −${e.lost}</small>`, 'f-dodge'); else floatAt(me(), 'よけた', 'f-dodge'); SFX.dodge(); } break;
       case 'break': floatAt(me(), '途切れた', 'f-break'); break;
       case 'fire': flashMask(e.mask, 'fireflash'); SFX.fire(); break;
@@ -568,7 +591,7 @@ function afterBattle() {
   S.battle = null;
   S.blog = '';
   S.ui.result = null;
-  S.ui.sel = [];
+  S.ui.sel = []; S.ui.selInit = false;
   S.ui.ghost = null;
   S.ui.rot = 0;
   save();
@@ -579,7 +602,7 @@ function afterBattle() {
 // ── 入力 ──
 function newRun() {
   S.run = createRun();
-  S.battle = null; S.blog = ''; S.ui.sel = []; S.ui.ghost = null; S.ui.rot = 0; S.ui.result = null; S.ui.casted = false;
+  S.battle = null; S.blog = ''; S.ui.sel = []; S.ui.selInit = false; S.ui.ghost = null; S.ui.rot = 0; S.ui.result = null; S.ui.casted = false;
   S.screen = 'run';
   save();
   render();
@@ -588,7 +611,12 @@ function newRun() {
 function onAction(a, el) {
   SFX.click();
   switch (a) {
-    case 'new': newRun(); break;
+    case 'new':
+      // 途中の冒険があるときは、1回目は確かめるだけ
+      if (S.screen === 'title' && hasSave() && !S.ui.confirmNew) { S.ui.confirmNew = true; render(); break; }
+      S.ui.confirmNew = false;
+      newRun();
+      break;
     case 'continue': if (loadRun()) { S.screen = 'run'; render(); } else newRun(); break;
     case 'help': S.screen = 'help'; render(); break;
     case 'title': S.screen = 'title'; S.ui.showSettings = false; render(); break;
@@ -621,10 +649,12 @@ function doPlace() {
 function startFight() {
   if (!S.ui.sel.length) return;
   S.run = startBattle(setLoadout(S.run, S.ui.sel));
-  S.battle = createBattle(battleSetup(S.run));
+  const setup = battleSetup(S.run);
+  S.brules = setup.rules;
+  S.battle = createBattle(setup);
   S.blog = '';
   S.ui.result = null;
-  S.ui.sel = [];
+  S.ui.sel = []; S.ui.selInit = false;
   save();
   render();
 }
@@ -638,7 +668,7 @@ app.addEventListener('click', (e) => {
   if (t.dataset.pick !== undefined) {
     const i = Number(t.dataset.pick);
     SFX.click();
-    if (p === 'pickTile') { S.run = chooseTile(S.run, i); S.ui.ghost = [2, 2]; S.ui.rot = 0; }
+    if (p === 'pickTile') { S.run = chooseTile(S.run, i); S.ui.ghost = [2, 2]; S.ui.rot = 0; S.ui.lastHover = null; }
     else if (p === 'pickSkill') S.run = chooseSkill(S.run, i);
     else if (p === 'pickRelic') S.run = chooseRelic(S.run, i);
     save();
@@ -656,7 +686,7 @@ app.addEventListener('click', (e) => {
     return;
   }
   if (t.dataset.cast !== undefined) { doAct(String(Number(t.dataset.cast) + 1)); t.blur(); return; }
-  if (t.dataset.target !== undefined) { doAct('xyz'[Number(t.dataset.target)]); t.blur(); return; }
+  if (t.dataset.target !== undefined) { const k = Number(t.dataset.target); if (S.battle && k !== S.battle.target) doAct('xyz'[k]); t.blur(); return; }
   if (t.dataset.move) { doAct(t.dataset.move); t.blur(); return; }
   if (t.dataset.cell !== undefined) {
     const i = Number(t.dataset.cell);
@@ -671,12 +701,17 @@ app.addEventListener('click', (e) => {
   }
 });
 
-app.addEventListener('mouseover', (e) => {
+// マウスを乗せたときだけ追う（タッチでは押した時だけ動く。1回のタップで置かれないように）
+app.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return;
   const p = S.run && S.run.phase;
   if (p === 'place') {
     const c = e.target.closest('[data-cell]');
     if (!c) return;
     const i = Number(c.dataset.cell);
+    // 描き直したあとも同じマスの上なら動かさない（R や矢印で動かした位置を守る）
+    if (S.ui.lastHover === i) return;
+    S.ui.lastHover = i;
     if (!S.ui.ghost || S.ui.ghost[0] !== xOf(i) || S.ui.ghost[1] !== yOf(i)) { S.ui.ghost = [xOf(i), yOf(i)]; render(); }
   } else if (p === 'battle' && S.battle) {
     const c = e.target.closest('[data-cast]');
@@ -708,7 +743,7 @@ document.addEventListener('keydown', (e) => {
     if (k === 'Tab') {
       e.preventDefault();
       const s = S.battle;
-      for (let j = 1; j <= s.enemies.length; j++) { const t = (s.target + j) % s.enemies.length; if (s.enemies[t].hp > 0) { doAct('xyz'[t]); break; } }
+      for (let j = 1; j < s.enemies.length; j++) { const t = (s.target + j) % s.enemies.length; if (s.enemies[t].hp > 0) { doAct('xyz'[t]); break; } }
       return;
     }
     if (k === 'e' || k === 'E') { doAct('_'); return; }

@@ -241,7 +241,7 @@ function damageEnemy(n, e, dmg, ev) {
 function hurt(n, dmg, ev, src) {
   const absorbed = Math.min(n.block, dmg);
   n.block -= absorbed;
-  const real = dmg - absorbed;
+  const real = Math.min(dmg - absorbed, Math.max(0, n.hp));
   n.hp -= real;
   n.stats.taken += real;
   ev.push({ t: 'hurt', dmg: real, absorbed, src });
@@ -260,17 +260,24 @@ function endTurn(n, ev) {
     if (n.fire[i] > 0) n.fire[i]--;
     if (n.rock[i] > 0) n.rock[i]--;
   }
+  let acted = false;
   for (let k = 0; k < n.enemies.length; k++) {
     const e = n.enemies[k];
     if (e.hp <= 0) continue;
     e.cd--;
     if (e.cd > 0) continue;
+    acted = true;
     enemyAct(n, e, k, ev);
     if (n.hp <= 0) { n.over = 'lose'; ev.push({ t: 'lose' }); return; }
     const cyc = ENEMIES[e.id].cycle;
     e.ai = (e.ai + 1) % cyc.length;
     e.cd = cyc[e.ai].wait + n.rules.foresight;
     setAim(n, e);
+  }
+  // 盾は、敵が動いた手の終わりに消える（攻撃の直前に張る物。積んで受けなくなるのを防ぐ）
+  if (acted && n.block > 0) {
+    ev.push({ t: 'blockfade', amt: n.block });
+    n.block = 0;
   }
 }
 

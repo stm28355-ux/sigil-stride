@@ -13,11 +13,12 @@ export function aimName(at) {
   return AIM[k] || k;
 }
 
-// 行動の効果1つ → { icon, label, cls }
-export function fxView(f) {
+// 行動の効果1つ → { icon, label, cls }。mul は怒りの倍（2 なら数字を2倍にして色を変える）
+export function fxView(f, mul = 1) {
+  const rage = mul > 1 ? ' raged' : '';
   switch (f.k) {
-    case 'hit': return { icon: ICONS.sword(), label: `打つ ${f.dmg}`, cls: 'fx-hit', tip: 'よけられない' };
-    case 'area': return { icon: ICONS.burst(), label: `範囲 ${f.dmg}`, cls: 'fx-area', tip: aimName(f.at) };
+    case 'hit': return { icon: ICONS.sword(), label: `打つ ${f.dmg * mul}`, cls: 'fx-hit' + rage, tip: 'よけられない' };
+    case 'area': return { icon: ICONS.burst(), label: `範囲 ${f.dmg * mul}`, cls: 'fx-area' + rage, tip: aimName(f.at) };
     case 'fire': return { icon: ICONS.flame(), label: '炎', cls: 'fx-fire', tip: aimName(f.at) };
     case 'rock': return { icon: ICONS.rock(), label: '岩', cls: 'fx-rock', tip: aimName(f.at) };
     case 'guard': return { icon: ICONS.guardE(), label: `守る ${f.block}`, cls: 'fx-guard', tip: '' };

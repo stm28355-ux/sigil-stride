@@ -18,6 +18,7 @@ const W = Array.from({ length: CELLS }, (_, i) => 3 - Math.max(Math.abs(xOf(i) -
 const PREF = Object.fromEntries(opt('pref', 'power,guard,slow,mend').split(',').map((k, i) => [k, i]));
 const NO = opt('no', '').split(',').filter(Boolean);
 const unlocked = Number(opt('unlocked', 0));
+const encMode = opt('enc', 'easy');
 
 function bestPlace(r) {
   let best = null;
@@ -55,8 +56,9 @@ for (let seed = 1; seed <= seeds; seed++) {
       const b = bestPlace(r);
       r = place(r, b.rot, b.x, b.y);
     } else if (r.phase === 'loadout') {
-      // 戦いの候補は、はじめの方（人は好みで選ぶので、ボットは片寄らないよう番号 0）
-      r = chooseEncounter(r, 0);
+      // 戦いの候補：--enc easy（やさしい方・番号 0）／hard（むずかしい方・番号 1）／mix（種で半々）／smart（HP が 8割以上ならむずかしい方）
+      const e = encMode === 'hard' ? 1 : encMode === 'mix' ? (r.seed + r.step + r.chapter) % 2 : encMode === 'smart' ? (r.hp >= r.maxHp * 0.8 ? 1 : 0) : 0;
+      r = chooseEncounter(r, e);
       const enemies = currentEnemies(r);
       let best = null;
       const fixed = [...r.pool.slice(4), ...r.pool.slice(0, 4)].slice(0, slots(r));
@@ -89,7 +91,7 @@ for (let seed = 1; seed <= seeds; seed++) {
 }
 
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-console.log(`選び方 ${pick}・ボット ${bot}・${seeds} 回・決まり ${JSON.stringify(rules)}`);
+console.log(`選び方 ${pick}・戦いの候補 ${encMode}・ボット ${bot}・${seeds} 回・決まり ${JSON.stringify(rules)}`);
 console.log(`最後まで行けた ${finished}/${seeds}　倒れた所 ${JSON.stringify(deaths)}　終わりの床の癒マス 平均 ${(healTiles / seeds).toFixed(1)}`);
 console.log('| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |');
 console.log('|---|---|---|---|---|---|---|---|');

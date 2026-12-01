@@ -2,7 +2,7 @@
 // 流れ：pickStart（始めの技）→ pickTile → place → loadout（戦いを2つから選び、技を選ぶ）→ battle → （勝ち）pickTile → …
 //   → ボス → pickSkill → pickRelic → 次の章の pickTile … 第3章のボスに勝つと end（clear）
 import { CELLS, cellsFromArt, pieceCells } from './board.js';
-import { CHAPTERS, RUN, BATTLES_PER_CHAPTER, CHALLENGE } from '../data/chapters.js';
+import { CHAPTERS, RUN, BATTLES_PER_CHAPTER, CHALLENGE, REWARD } from '../data/chapters.js';
 import { START_SKILLS, UNLOCK_SKILLS } from '../data/skills.js';
 import { PIECES } from '../data/tiles.js';
 import { RELICS, START_RELICS } from '../data/relics.js';
@@ -81,6 +81,7 @@ export function createRun(seedText = randomSeedText(), meta = {}) {
     used: [], // この章で戦った候補（番号）
     choices: [], // 今の戦いの候補（番号 2つ）
     enc: 0, // 選んだ候補
+    bonus: 0, // この後もらえる効果マスの残り
   };
   run.bosses = CHAPTERS.map((ch) => Math.floor(rand(run.seed, run.draws++) * ch.bosses.length));
   run.offer = offerSkills(run);
@@ -129,11 +130,24 @@ export function battleRules(run, settings = {}) {
 
 export const isBoss = (run) => run.step >= BATTLES_PER_CHAPTER;
 
-// 戦いの候補を2つ出す（章の候補から、まだ戦っていない物）
+// 戦いの候補を2つ出す：やさしい（tier 1）から1つ、むずかしい（tier 2）から1つ。まだ戦っていない物から
 function offerBattles(run) {
   const ch = CHAPTERS[run.chapter];
   const rest = ch.pool.map((_, i) => i).filter((i) => !run.used.includes(i));
-  return drawFrom(run, rest, 2);
+  const out = [];
+  for (const t of [1, 2]) {
+    const c = rest.filter((i) => tierOf(ch, i) === t && !out.includes(i));
+    out.push(...drawFrom(run, c.length ? c : rest.filter((i) => !out.includes(i)), 1));
+  }
+  return out;
+}
+const tierOf = (ch, i) => (ch.tier ? ch.tier[i] : 1);
+// 選んだ候補の報酬 { tiles, heal, tier }（ボスは null）
+export function rewardOf(run, i) {
+  const ch = CHAPTERS[run.chapter];
+  if (!ch || isBoss(run) || run.choices[i] === undefined) return null;
+  const tier = tierOf(ch, run.choices[i]);
+  return { ...REWARD[tier], tier };
 }
 
 export function encounterOf(run, i) {
@@ -186,19 +200,29 @@ export function place(run, r, ax, ay) {
   const p = PIECES[run.piece];
   for (const i of cells) n.tiles[i] = { t: p.t, v: p.v };
   n.piece = null;
-  return toLoadout(n);
+  return afterPlace(n);
 }
 export function skipPlace(run) {
   if (run.phase !== 'place') return run;
   const n = clone(run);
   n.piece = null;
-  return toLoadout(n);
+  return afterPlace(n);
 }
 export function backToPick(run) {
   if (run.phase !== 'place') return run;
   return { ...clone(run), piece: null, phase: 'pickTile' };
 }
 
+// 置いた後：まだもらえる効果マスがあれば、もう1つ選ぶ
+function afterPlace(n) {
+  if (n.bonus > 0) {
+    n.bonus--;
+    n.phase = 'pickTile';
+    n.offer = offerTiles(n);
+    return n;
+  }
+  return toLoadout(n);
+}
 function toLoadout(n) {
   n.phase = 'loadout';
   n.enc = 0;
@@ -233,9 +257,11 @@ export function finishBattle(run, battle) {
   }
   n.won++;
   const boss = isBoss(run);
+  const rw = rewardOf(run, run.enc);
+  n.bonus = rw ? rw.tiles - 1 : 0;
   if (!boss) n.used.push(run.choices[run.enc]);
   if (boss) n.maxHp += RUN.bossMaxHp;
-  n.hp = Math.min(n.maxHp, battle.hp + (boss ? RUN.bossHeal + RUN.bossMaxHp : RUN.restHeal));
+  n.hp = Math.min(n.maxHp, battle.hp + (boss ? RUN.bossHeal + RUN.bossMaxHp : rw.heal));
   n.lastHeal = n.hp - battle.hp;
   n.choices = [];
   if (boss) {
@@ -250,6 +276,11 @@ export function finishBattle(run, battle) {
     return n;
   }
   n.step++;
+  // むずかしい方の報酬：先に技を1つ覚える（覚える技が残っていれば）
+  if (rw && rw.skill) {
+    n.offer = offerSkills(n);
+    if (n.offer.length) { n.phase = 'pickSkill'; n.bonusSkill = true; return n; }
+  }
   n.phase = 'pickTile';
   n.offer = offerTiles(n);
   return n;
@@ -266,6 +297,12 @@ export function chooseSkill(run, i) {
   if (run.phase !== 'pickSkill' || !run.offer[i]) return run;
   const n = clone(run);
   n.pool.push(run.offer[i]);
+  if (run.bonusSkill) {
+    n.bonusSkill = false;
+    n.phase = 'pickTile';
+    n.offer = offerTiles(n);
+    return n;
+  }
   n.phase = 'pickRelic';
   n.offer = offerRelics(n);
   return n;
@@ -288,15 +325,25 @@ export function chooseRelic(run, i) {
 
 // ── 挑戦：クリアした冒険の床・技・秘宝で、影の印と戦う。階 lv が上がるほど強い ──
 export function buildOf(run) {
-  return { seedText: run.seedText, tiles: run.tiles.slice(), pool: run.pool.slice(), relics: run.relics.slice(), maxHp: run.maxHp, best: 0 };
+  return { seedText: run.seedText, tiles: run.tiles.slice(), pool: run.pool.slice(), relics: run.relics.slice(), maxHp: run.maxHp, best: 0, bests: {} };
 }
-export function challengeSetup(build, lv, loadout, settings = {}) {
+// 相手ごとの最高の階（0.4 までの床は best が影の印の分）
+export function bestOf(build, boss) {
+  if (build.bests && build.bests[boss] !== undefined) return build.bests[boss];
+  return boss === CHALLENGE.bosses[0] ? build.best || 0 : 0;
+}
+export function setBest(build, boss, lv) {
+  build.bests = build.bests || {};
+  build.bests[boss] = Math.max(bestOf(build, boss), lv);
+  if (boss === CHALLENGE.bosses[0]) build.best = build.bests[boss];
+}
+export function challengeSetup(build, lv, loadout, settings = {}, boss = CHALLENGE.bosses[0]) {
   const k = RUN.slots + build.relics.reduce((a, id) => a + (RELICS[id].fx.slots ? RELICS[id].fx.slots - RUN.slots : 0), 0);
   const rules = battleRules({ relics: build.relics }, settings);
   rules.enemyHp = (rules.enemyHp || 1) * (1 + CHALLENGE.hpStep * (lv - 1));
   rules.enemyDmg = 1 + CHALLENGE.dmgStep * (lv - 1);
   return {
-    enemies: CHALLENGE.boss.slice(),
+    enemies: [boss],
     skills: loadout.filter((x) => build.pool.includes(x)).slice(0, k),
     tiles: build.tiles,
     hp: build.maxHp,

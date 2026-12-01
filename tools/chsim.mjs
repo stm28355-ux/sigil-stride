@@ -1,4 +1,4 @@
-// 挑戦の強さを測る：先読みのボットで冒険をやり遂げた床を集め、階ごとに勝てるかを見る。node tools/chsim.mjs [--seeds 12]
+// 挑戦の強さを測る（--boss で相手）：先読みのボットで冒険をやり遂げた床を集め、階ごとに勝てるかを見る。node tools/chsim.mjs [--seeds 12]
 import { createRun, chooseStart, chooseEncounter, chooseTile, place, placeCells, setLoadout, startBattle, finishBattle, currentEnemies, chooseSkill, chooseRelic, slots, battleRules, buildOf, challengeSetup, challengeSlots } from '../src/core/run.js';
 import { createBattle } from '../src/core/battle.js';
 import { playBattle } from '../src/bots/bots.js';
@@ -7,6 +7,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const seeds = Number(opt('seeds', 12));
 const bot = opt('bot', 'careful');
+const boss = opt('boss', 'sigilshade');
 
 function combos(pool, k) {
   const out = [];
@@ -43,13 +44,13 @@ for (let seed = 1; seed <= seeds; seed++) {
   }
   if (r.phase === 'end') builds.push(buildOf(r));
 }
-console.log(`ボット ${bot}・やり遂げた床 ${builds.length}/${seeds}`);
+console.log(`相手 ${boss}・ボット ${bot}・やり遂げた床 ${builds.length}/${seeds}`);
 console.log('| 階 | 勝ち | 手数（平均） | 受けた（平均） |');
 console.log('|---|---|---|---|');
 for (let lv = 1; lv <= 6; lv++) {
   let win = 0, turns = 0, taken = 0;
   for (const b of builds) {
-    const f = bestFight((sk) => challengeSetup(b, lv, sk), b.pool, challengeSlots(b));
+    const f = bestFight((sk) => challengeSetup(b, lv, sk, {}, boss), b.pool, challengeSlots(b));
     if (f.s.over === 'win') win++;
     turns += f.s.turn; taken += f.s.stats.taken;
   }

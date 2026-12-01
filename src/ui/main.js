@@ -6,7 +6,7 @@ import { createBattle, act, castOption, canSweep, currentAction, isRage, enemyMu
 import { reach } from '../core/reach.js';
 import {
   createRun, chooseStart, chooseTile, reroll, place, placeCells, skipPlace, backToPick, setLoadout, startBattle,
-  finishBattle, currentEnemies, encounterOf, chooseEncounter, isBoss, chooseSkill, chooseRelic, slots, battleRules,
+  finishBattle, currentEnemies, encounterOf, chooseEncounter, isBoss, chooseSkill, chooseRelic, slots, battleRules, rewardOf, bestOf, setBest,
   normalizeSeed, randomSeedText, buildOf, challengeSetup, challengeSlots, unlockedLists,
 } from '../core/run.js';
 import { SKILLS, START_SKILLS } from '../data/skills.js';
@@ -39,7 +39,7 @@ const S = {
   meta: { unlocked: 0, runs: 0, clears: 0, builds: [], seen: [] },
   book: 'enemy',
   seedText: randomSeedText(),
-  ch: { bi: 0, lv: 1, sel: [], selInit: false },
+  ch: { bi: 0, lv: 1, sel: [], selInit: false, boss: CHALLENGE.bosses[0] },
   ui: { hoverSlot: -1, rot: 0, ghost: null, sel: [], result: null, showSettings: false, casted: false, focus: null, newUnlock: null },
 };
 
@@ -82,8 +82,9 @@ function loadRun() {
 }
 const hasSave = () => { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!(d && d.run && d.run.v === 2); } catch { return false; } };
 
+// 決まりの試し（塗ったマスは通れない・払う）は、ボットで測って入れなかったので設定から外した。払うは秘宝「清めの箒」だけ
 function ruleSettings() {
-  return { blockPainted: S.settings.blockPainted, sweep: S.settings.sweep, sweepHeal: S.settings.sweep ? S.settings.sweepHeal : 0 };
+  return {};
 }
 function battleSetup(run) {
   return { enemies: currentEnemies(run), skills: run.loadout, tiles: run.tiles, hp: run.hp, maxHp: run.maxHp, rules: battleRules(run, ruleSettings()) };
@@ -244,7 +245,7 @@ function demoBoard() {
 
 function renderHelp() {
   app.dataset.view = 'help';
-  const row = (what, mouse, left, both) => `<tr><th>${what}</th><td>${mouse}</td><td>${left}</td><td>${both}</td></tr>`;
+  const row = (what, mouse, keys) => `<tr><th>${what}</th><td>${mouse}</td><td>${keys}</td></tr>`;
   app.innerHTML = `<main class="screen s-help"><h2>遊び方</h2>
     <div class="help-grid">
       <section><h3>歩く・塗る</h3><p>1歩＝1手。歩いたマスに色が付く。同じマスを何度通ってもよい。</p></section>
@@ -255,33 +256,34 @@ function renderHelp() {
       <section><h3>罠</h3><p>${ICONS.flame()} 炎：入ると 3 のダメージ。 ${ICONS.rock()} 岩：入れない。数字は残りの手。</p></section>
       <section><h3>盾</h3><p>${ICONS.shield()} 盾はダメージを先に受ける。敵が動いた手の終わりに消えるので、攻撃の直前に張る。</p></section>
       <section><h3>効果マス</h3><p>どれも、放った形に入ると効く。${ICONS.bolt()} 力：強さ＋ ${ICONS.shield()} 盾：盾＋ ${ICONS.heart()} 癒：回復 ${ICONS.hourglass()} 時：狙った敵が1手遅れる</p></section>
-      <section><h3>冒険</h3><p>全3章。章は戦い3つとボス。戦いは2つの中から選ぶ。勝つと効果マスを1つもらって床に置く。ボスに勝つと新しい技と秘宝。40手目からは敵が怒り、ダメージが2倍。</p></section>
-      <section><h3>挑戦</h3><p>1度やり遂げると開く。やり遂げた床と技で「影の印」と戦う。勝つたびに階が上がり、敵が強くなる。</p></section>
+      <section><h3>冒険</h3><p>全3章。章は戦い3つとボス。戦いは「やさしい方」と「むずかしい方」の2つから選ぶ。勝つと効果マスを1つもらって床に置く。むずかしい方に勝つと、先に技を1つ覚える。ボスに勝つと新しい技と秘宝。40手目からは敵が怒り、ダメージが2倍。</p></section>
+      <section><h3>挑戦</h3><p>1度やり遂げると開く。やり遂げた床と技で、強い相手（影の印・眠れる巨像）と戦う。勝つたびに階が上がり、敵が強くなる。階は相手ごとに数える。</p></section>
     </div>
-    <h3>操作（どれを使ってもよい）</h3>
-    <table class="keys-table"><thead><tr><th></th><th>マウスだけ</th><th>左手だけ</th><th>両手</th></tr></thead><tbody>
-      ${row('歩く', '隣のマスを押す', 'W A S D', '矢印')}
-      ${row('放つ', '札を押す・右クリック（一番強い物）', '1〜4・Space（一番強い物）', '同じ')}
-      ${row('狙う敵を変える', '敵を押す・ホイール', 'Q・Tab', '同じ')}
-      ${row('払う（使えるとき）', 'ボタン', 'E', '同じ')}
-      ${row('効果マスを動かす・回す', '乗せる・ホイール・右クリック', 'WASD・Q/E', '矢印・Q/E')}
-      ${row('置く・選び直す・置かない', 'かけらを押す・ボタン', 'Space・X・Z', 'Enter・X・Z')}
-      ${row('選ぶ・ボタン', '押す', 'WASD で選び Space・1〜3', '矢印で選び Enter')}
-      ${row('引き直す', 'ボタン', 'R', 'R')}
-      ${row('戦う相手を切り替える', '押す', 'Tab', 'Tab')}
-      ${row('戦いへ', 'ボタン', 'F', 'Enter')}
-      ${row('戦いの結果から次へ', 'ボタン・右クリック', 'Space・F', 'Enter')}
-      ${row('図鑑のタブを切り替える', '押す', 'Q・E', 'Q・E')}
-      ${row('設定（遊び方・図鑑では もどる）', '歯車', 'Esc', 'Esc')}
+    <h3>操作（マウスだけでも、キーボードだけでも、混ぜてもよい）</h3>
+    <p class="keys-note">キーボードは<b>左手だけ</b>で全部できる（WASD のまわり）。<b>両手</b>で遊ぶときは、右手で <b>矢印</b>（WASD のかわり）と <b>Enter</b>（Space のかわり）も使える。表の（ ）の中が右手のキー。ほかのキーは左手のまま。</p>
+    <table class="keys-table"><thead><tr><th></th><th>マウスだけ</th><th>キーボード</th></tr></thead><tbody>
+      ${row('歩く', '隣のマスを押す', 'W A S D（矢印）')}
+      ${row('放つ', '札を押す・右クリック（一番強い技）', '1〜4・Space（Enter）＝一番強い技')}
+      ${row('狙う敵を変える', '敵を押す・ホイール', 'Q・Tab')}
+      ${row('払う（秘宝「清めの箒」）', 'ボタン', 'E')}
+      ${row('効果マスを動かす・回す', 'マスに乗せる・ホイールか右クリックで回す', 'WASD（矢印）・Q と E で回す')}
+      ${row('置く・選び直す・置かない', 'マスを押す・ボタン', 'Space（Enter）・X・Z')}
+      ${row('選ぶ・ボタンを押す', '押す', 'WASD（矢印）で黄色の印を動かして Space（Enter）。札は 1〜3 でも')}
+      ${row('引き直す', 'ボタン', 'R')}
+      ${row('戦う相手・挑戦の相手を切り替える', '押す', 'Tab')}
+      ${row('戦いへ', 'ボタン', 'F（Enter）')}
+      ${row('戦いの結果から次へ', 'ボタン・右クリック', 'Space・F（Enter）')}
+      ${row('図鑑のタブを切り替える', '押す', 'Q・E')}
+      ${row('設定（遊び方・図鑑では もどる）', '歯車', 'Esc')}
     </tbody></table>
-    <button class="btn primary" data-act="title">もどる</button></main>`;
+    <button class="btn primary" data-act="back">もどる${K('（Esc）')}</button></main>`;
 }
 
 // ── 図鑑：敵は戦うと載る。技と秘宝は解禁された物が見える ──
 const BOOK_TABS = [['enemy', '敵'], ['skill', '技'], ['tile', '効果マス'], ['relic', '秘宝']];
 function enemyChapter(id) {
   const out = CHAPTERS.filter((ch) => ch.pool.some((g) => g.includes(id)) || ch.bosses.some((g) => g.includes(id))).map((ch) => ch.name.split(' ')[0]);
-  if (CHALLENGE.boss.includes(id)) out.push('挑戦');
+  if (CHALLENGE.bosses.includes(id)) out.push('挑戦');
   return out.join('・');
 }
 function bookEnemies() {
@@ -322,7 +324,7 @@ function renderBook() {
   app.innerHTML = `<main class="screen s-book"><h2>図鑑</h2>
     <div class="bk-tabs">${BOOK_TABS.map(([k, n]) => `<button class="btn ${S.book === k ? 'on' : ''}" data-act="book:${k}">${n}${cnt[k] ? `<small> ${cnt[k]}</small>` : ''}</button>`).join('')}<span class="kbd hint">Q・E で切り替え</span></div>
     <div class="bk-list bk-${S.book}">${body}</div>
-    <button class="btn primary" data-act="title">もどる${K('（Esc）')}</button></main>` + settingsPanel();
+    <button class="btn primary" data-act="back">もどる${K('（Esc）')}</button></main>` + settingsPanel();
 }
 function bookTab(d) {
   const i = BOOK_TABS.findIndex(([k]) => k === S.book);
@@ -343,9 +345,7 @@ function settingsPanel() {
   return `<div class="modal-wrap" data-act="closeSettings"><div class="modal" id="settings-modal">
     <h2>設定</h2>
     <label class="row">${ICONS.speaker()} 音の大きさ <input type="range" min="0" max="100" step="5" value="${Math.round(st.volume * 100)}" data-set="volume"><b>${Math.round(st.volume * 100)}</b></label>
-    <h3>決まりの試し（次の戦いから）</h3>
-    <label class="row"><input type="checkbox" data-set="blockPainted" ${st.blockPainted ? 'checked' : ''}> 塗ったマスは通れない（払うも使える）</label>
-    <label class="row"><input type="checkbox" data-set="sweep" ${st.sweep ? 'checked' : ''}> 払う（E・1手）：色を消して、2マスごとに HP+1</label>
+    <div class="modal-btns"><button class="btn" data-act="help">遊び方・操作</button><button class="btn" data-act="book">図鑑</button></div>
     <div class="modal-btns">${inRun || S.screen === 'challenge' ? `<button class="btn" data-act="quit">${inRun ? '冒険を中断してタイトルへ' : 'タイトルへ'}</button>` : ''}<button class="btn primary" data-act="closeSettings">閉じる${K('（Esc）')}</button></div>
   </div></div>`;
 }
@@ -448,11 +448,15 @@ function viewLoadout() {
   const foresight = battleRules(r, ruleSettings()).foresight || 0;
   const encTabs = boss ? '' : `<div class="enc-tabs">${r.choices.map((_, i) => {
     const ids = encounterOf(r, i);
-    return `<button class="enc-tab ${i === r.enc ? 'on' : ''}" data-enc="${i}">${ids.map((id) => `<span class="enc-por">${portrait(ENEMIES[id].look)}</span>`).join('')}<span>${ids.map((id) => ENEMIES[id].name).join('＋')}</span></button>`;
+    const rw = rewardOf(r, i);
+    const hard = rw && rw.skill;
+    return `<button class="enc-tab ${i === r.enc ? 'on' : ''} ${hard ? 'hard' : 'easy'}" data-enc="${i}"><span class="enc-lv">${hard ? '★★ むずかしい' : '★ やさしい'}</span>
+      <span class="enc-body">${ids.map((id) => `<span class="enc-por">${portrait(ENEMIES[id].look)}</span>`).join('')}<span class="enc-nm">${ids.map((id) => ENEMIES[id].name).join('＋')}</span></span>
+      <span class="enc-rw">${hard ? `<span class="rw rw-skill">${miniShape(['#.', '##'], 'var(--sigil-hi)', 6)}技を1つ</span>＋` : ''}<span class="rw rw-tile">${ICONS.bolt()}効果マス</span></span></button>`;
   }).join('')}</div>`;
   return `<h2>${boss ? 'ボス戦 ─ ' : ''}${boss ? PHASE_TITLE.loadout : '戦う相手と技を選ぶ'}</h2>
     <div class="loadout-wrap">
-      <div class="enemies-pre">${boss ? '' : `<div class="label">戦う相手（2つから選ぶ${K('・Tab で切り替え')}）</div>`}${encTabs}<div class="label">${boss ? '' : '選んだ相手の'}行動（この順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight, 1, battleRules(r, ruleSettings()).enemyHp || 1)).join('')}</div>
+      <div class="enemies-pre">${boss ? '' : `<div class="label">戦う相手（2つから選ぶ。勝つともらえる物が違う${K('・Tab で切り替え')}）</div>`}${encTabs}<div class="label">${boss ? '' : '選んだ相手の'}行動（この順にくり返す）</div>${currentEnemies(r).map((id) => enemyPreview(id, foresight, 1, battleRules(r, ruleSettings()).enemyHp || 1)).join('')}</div>
       <div><div class="label">持ち込む技（押して選ぶ）</div>${poolCards(r.pool, S.ui.sel, k)}</div>
       <div class="side-board"><div class="label">床</div>${staticBoard(r.tiles, { noCell: true })}</div>
     </div>
@@ -461,7 +465,8 @@ function viewLoadout() {
 
 function viewPickSkill() {
   const r = S.run;
-  return `<h2>${PHASE_TITLE.pickSkill}</h2><p class="sub">ボスに勝った。HP +${r.lastHeal || 0}（上限 +${RUN.bossMaxHp}）</p>
+  const sub = r.bonusSkill ? `むずかしい相手に勝った。HP +${r.lastHeal || 0}。このあと効果マスも選ぶ` : `ボスに勝った。HP +${r.lastHeal || 0}（上限 +${RUN.bossMaxHp}）`;
+  return `<h2>${PHASE_TITLE.pickSkill}</h2><p class="sub">${sub}</p>
     <div class="cards">${r.offer.map((id, i) => skillCard(id, `data-pick="${i}"`, K(`<span class="card-key">${i + 1}</span>`))).join('')}</div>
     <div class="row-btns">${rerollBtn(r)}</div>`;
 }
@@ -496,17 +501,18 @@ function viewChallenge() {
   const b = bs[S.ch.bi] || bs[0];
   const k = challengeSlots(b);
   if (!S.ch.selInit) { S.ch.sel = b.pool.slice(-k); S.ch.selInit = true; }
-  const maxLv = (b.best || 0) + 1;
+  const maxLv = bestOf(b, S.ch.boss) + 1;
   const list = bs.map((x, i) => `<button class="build ${i === S.ch.bi ? 'on' : ''}" data-build="${i}">${staticBoard(x.tiles, { noCell: true, cls: 'tiny' })}
-    <span><b>種 ${esc(x.seedText)}</b><small>技 ${x.pool.length}・秘宝 ${x.relics.length}・HP ${x.maxHp}</small><small>最高 ${x.best ? `${x.best}階` : 'まだ'}</small></span></button>`).join('');
+    <span><b>種 ${esc(x.seedText)}</b><small>技 ${x.pool.length}・秘宝 ${x.relics.length}・HP ${x.maxHp}</small><small>最高 ${CHALLENGE.bosses.map((id) => `${ENEMIES[id].name} ${bestOf(x, id) ? bestOf(x, id) + '階' : 'まだ'}`).join('・')}</small></span></button>`).join('');
   const lvs = [];
   for (let lv = Math.max(1, maxLv - 4); lv <= maxLv; lv++) lvs.push(`<button class="btn small ${lv === S.ch.lv ? 'primary' : ''}" data-lv="${lv}">${lv}階</button>`);
-  const rules = challengeSetup(b, S.ch.lv, [], ruleSettings()).rules;
-  return `<h2>挑戦<small>やり遂げた床で「影の印」と戦う</small></h2>
+  const rules = challengeSetup(b, S.ch.lv, [], ruleSettings(), S.ch.boss).rules;
+  const bossTabs = `<div class="enc-tabs boss-tabs">${CHALLENGE.bosses.map((id) => `<button class="enc-tab ${id === S.ch.boss ? 'on' : ''}" data-boss="${id}"><span class="enc-body"><span class="enc-por">${portrait(ENEMIES[id].look)}</span><span class="enc-nm">${ENEMIES[id].name}<small>最高 ${bestOf(b, id) ? bestOf(b, id) + '階' : 'まだ'}</small></span></span></button>`).join('')}</div>`;
+  return `<h2>挑戦<small>やり遂げた床で、強い相手と戦う</small></h2>
     <div class="ch-wrap">
       <div><div class="label">床（やり遂げた冒険）</div><div class="builds">${list}</div></div>
-      <div><div class="label">階（勝つと次の階が開く。HP ×${rules.enemyHp.toFixed(2)}・ダメージ ×${rules.enemyDmg.toFixed(2)}）</div><div class="row-btns lv-btns">${lvs.join('')}</div>
-        ${enemyPreview('sigilshade', rules.foresight || 0, rules.enemyDmg, rules.enemyHp)}
+      <div><div class="label">相手（${K('Tab で切り替え・')}階は相手ごと）</div>${bossTabs}<div class="label">階（勝つと次の階が開く。HP ×${rules.enemyHp.toFixed(2)}・ダメージ ×${rules.enemyDmg.toFixed(2)}）</div><div class="row-btns lv-btns">${lvs.join('')}</div>
+        ${enemyPreview(S.ch.boss, rules.foresight || 0, rules.enemyDmg, rules.enemyHp)}
         <div class="label">秘宝</div><p class="relic-line">${b.relics.map((id) => `<span class="relic-chip">${RELICS[id].name}</span>`).join('') || 'なし'}</p></div>
       <div><div class="label">持ち込む技</div>${poolCards(b.pool, S.ch.sel, k)}</div>
     </div>
@@ -606,20 +612,36 @@ function drawEnemies(s) {
   el.innerHTML = s.enemies.map((e, k) => {
     const d = ENEMIES[e.id];
     const a = currentAction(e);
-    const next = d.cycle[(e.ai + 1) % d.cycle.length];
     // 行動のときの倍（怒り・挑戦の階）で数を出す
     const mul = enemyMul(s, s.turn + e.cd);
     const fx = a.fx.map((f) => { const v = fxView(f, mul, s.turn + e.cd >= s.rules.rageTurn); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('');
-    const nfx = next.fx.map((f) => fxView(f).icon).join('');
     const dead = e.hp <= 0;
     return `<button class="enemy ${k === s.target && !dead ? 'target' : ''} ${dead ? 'dead' : ''}" data-target="${k}" id="enemy-${k}">
       <div class="por">${portrait(d.look)}</div>
       <div class="e-main"><div class="e-name">${d.name}${e.block ? `<span class="e-block">${ICONS.guardE()}${e.block}</span>` : ''}</div>
       ${hpBar(e.hp, e.maxHp, 'enemy-hp')}
-      ${dead ? '<div class="e-dead">倒した</div>' : s.over ? '' : `<div class="intent">${fx}<span class="cd ${e.cd <= 1 ? 'now' : ''}"><small>あと</small>${e.cd}</span></div><div class="e-next">次 ${nfx}</div>`}</div>
+      ${dead ? '<div class="e-dead">倒した</div>' : s.over ? '' : `<div class="intent">${fx}<span class="cd ${e.cd <= 1 ? 'now' : ''}"><small>あと</small>${e.cd}</span></div>${cycleStrip(s, e, d)}`}</div>
       ${k === s.target && !dead && s.enemies.length > 1 ? '<span class="tgt-tag">狙い</span>' : ''}
     </button>`;
   }).join('');
+}
+
+// 敵の行動の一周（今の行動が先頭。数字はダメージ・盾・回復、下は前の行動からの手数）
+function cycleStrip(s, e, d) {
+  const n = d.cycle.length;
+  const fs = s.rules.foresight || 0;
+  const mul = enemyMul(s, s.turn + e.cd);
+  let h = '';
+  for (let k = 0; k < n; k++) {
+    const a = d.cycle[(e.ai + k) % n];
+    const ic = a.fx.map((f) => {
+      const v = fxView(f, mul);
+      const num = f.k === 'hit' || f.k === 'area' ? Math.round(f.dmg * mul) : f.k === 'guard' ? f.block : f.k === 'heal' ? f.amt : '';
+      return `<span class="cy-fx ${v.cls}">${v.icon}${num === '' ? '' : `<b>${num}</b>`}</span>`;
+    }).join('');
+    h += `<span class="cy ${k === 0 ? 'now' : ''}" title="${a.fx.map((f) => { const v = fxView(f, mul); return v.label + (v.tip ? '（' + v.tip + '）' : ''); }).join('・')}">${ic}<small>${k === 0 ? '今' : (a.wait + fs) + '手'}</small></span>`;
+  }
+  return `<div class="e-cycle" aria-label="行動の一周">${h}</div>`;
 }
 
 function drawSide(s) {
@@ -666,11 +688,11 @@ function drawResult() {
   let after = '';
   if (S.mode === 'run') {
     const boss = isBoss(S.run);
-    const heal = win ? Math.min(S.run.maxHp + (boss ? RUN.bossMaxHp : 0) - s.hp, boss ? RUN.bossHeal + RUN.bossMaxHp : RUN.restHeal) : 0;
+    const heal = win ? Math.min(S.run.maxHp + (boss ? RUN.bossMaxHp : 0) - s.hp, boss ? RUN.bossHeal + RUN.bossMaxHp : rewardOf(S.run, S.run.enc).heal) : 0;
     after = win ? `<p>HP +${heal}${boss ? `（上限 +${RUN.bossMaxHp}）` : ''}</p>` : '';
   } else {
     const b = S.meta.builds[S.ch.bi];
-    after = win && b && S.ch.lv > (b.best || 0) ? `<p>${S.ch.lv + 1}階が開いた</p>` : '';
+    after = win && b && S.ch.lv > (S.ui.chPrevBest || 0) ? `<p>${S.ch.lv + 1}階が開いた</p>` : '';
   }
   el.innerHTML = `<div class="modal-wrap"><div class="modal result ${win ? 'won' : 'lost'}">
     <h2>${win ? '勝った' : '倒れた…'}</h2>
@@ -696,7 +718,7 @@ function doAct(a) {
   moreEffects(prev, r.s, a);
   if (r.s.over === 'win' && S.mode === 'challenge') {
     const b = S.meta.builds[S.ch.bi];
-    if (b) { b.best = Math.max(b.best || 0, S.ch.lv); save(); }
+    if (b) { setBest(b, S.ch.boss, S.ch.lv); save(); }
   }
   if (r.s.over) {
     setTimeout(() => { if (S.battle !== r.s) return; S.ui.result = r.s.over; drawResult(); (r.s.over === 'win' ? SFX.win : SFX.lose)(); }, 650);
@@ -827,7 +849,7 @@ function endRun(run) {
     S.meta.clears++;
     S.meta.builds.unshift(buildOf(run));
     S.meta.builds = S.meta.builds.slice(0, MAX_BUILDS);
-    S.ch = { bi: 0, lv: 1, sel: [], selInit: false };
+    S.ch = { ...S.ch, bi: 0, lv: 1, sel: [], selInit: false };
   }
 }
 
@@ -835,7 +857,7 @@ function afterBattle() {
   S.ui.calmUntil = performance.now() + 400; // 続けて押した Enter で次の画面まで進まないように
   if (S.mode === 'challenge') {
     const b = S.meta.builds[S.ch.bi];
-    if (S.ui.result === 'win' && b) { b.best = Math.max(b.best || 0, S.ch.lv); S.ch.lv++; }
+    if (S.ui.result === 'win' && b) { setBest(b, S.ch.boss, S.ch.lv); S.ch.lv++; }
     S.battle = null; S.blog = ''; S.ui.result = null;
     save();
     render();
@@ -884,12 +906,14 @@ function onAction(a) {
     case 'retry': newRun(S.run.seedText, S.run.unlocked); break;
     case 'newSeed': S.seedText = randomSeedText(); render(); break;
     case 'continue': if (loadRun()) { S.screen = 'run'; S.ui.focus = null; } else { S.ui.loadFailed = true; } render(); break;
-    case 'help': S.screen = 'help'; S.ui.focus = null; render(); break;
-    case 'book': S.screen = 'book'; S.ui.focus = null; render(); break;
+    case 'help': case 'book':
+      if (S.screen !== 'help' && S.screen !== 'book') S.ui.back = S.screen;
+      S.screen = a; S.ui.showSettings = false; S.ui.focus = null; window.scrollTo(0, 0); render(); break;
+    case 'back': S.screen = S.ui.back || 'title'; S.ui.back = null; S.ui.focus = null; window.scrollTo(0, 0); render(); break;
     case 'challenge':
       S.screen = 'challenge'; S.mode = 'challenge'; S.battle = null; S.ui.focus = null;
-      if (S.ch.bi >= S.meta.builds.length) S.ch = { bi: 0, lv: 1, sel: [], selInit: false };
-      if (S.meta.builds[S.ch.bi]) S.ch.lv = (S.meta.builds[S.ch.bi].best || 0) + 1; // まだ勝っていない一番下の階から
+      if (S.ch.bi >= S.meta.builds.length) S.ch = { ...S.ch, bi: 0, lv: 1, sel: [], selInit: false };
+      if (S.meta.builds[S.ch.bi]) S.ch.lv = bestOf(S.meta.builds[S.ch.bi], S.ch.boss) + 1; // まだ勝っていない一番下の階から
       render(); break;
     case 'title': S.screen = 'title'; S.mode = 'run'; S.battle = null; S.ui.result = null; S.ui.showSettings = false; S.ui.focus = null; render(); break;
     case 'settings': S.ui.showSettings = true; S.ui.focus = null; render(); break;
@@ -940,14 +964,22 @@ function startChallenge() {
   const b = S.meta.builds[S.ch.bi];
   if (!b || !S.ch.sel.length) return;
   S.mode = 'challenge';
-  S.battle = createBattle(challengeSetup(b, S.ch.lv, S.ch.sel, ruleSettings()));
-  markSeen(CHALLENGE.boss);
+  S.battle = createBattle(challengeSetup(b, S.ch.lv, S.ch.sel, ruleSettings(), S.ch.boss));
+  markSeen([S.ch.boss]);
+  S.ui.chPrevBest = bestOf(b, S.ch.boss);
   save();
   setTimeout(() => intro(true), 0);
   S.blog = '';
   S.ui.result = null;
   S.ui.casted = true;
   S.ui.focus = null;
+  render();
+}
+
+function chooseBoss(id) {
+  S.ch.boss = id;
+  const b = S.meta.builds[S.ch.bi];
+  if (b) S.ch.lv = bestOf(b, id) + 1;
   render();
 }
 
@@ -960,7 +992,8 @@ function toggleSel(list, id, k) {
 function onPress(t) {
   if (t.dataset.act) { onAction(t.dataset.act); return; }
   const p = S.run && S.run.phase;
-  if (t.dataset.build !== undefined) { S.ch = { bi: Number(t.dataset.build), lv: (S.meta.builds[Number(t.dataset.build)].best || 0) + 1, sel: [], selInit: false }; SFX.click(); render(); return; }
+  if (t.dataset.build !== undefined) { S.ch = { ...S.ch, bi: Number(t.dataset.build), lv: bestOf(S.meta.builds[Number(t.dataset.build)], S.ch.boss) + 1, sel: [], selInit: false }; SFX.click(); render(); return; }
+  if (t.dataset.boss !== undefined) { chooseBoss(t.dataset.boss); SFX.click(); return; }
   if (t.dataset.lv !== undefined) { S.ch.lv = Number(t.dataset.lv); SFX.click(); render(); return; }
   if (t.dataset.enc !== undefined) { S.run = chooseEncounter(S.run, Number(t.dataset.enc)); SFX.click(); save(); render(); return; }
   if (t.dataset.pick !== undefined) {
@@ -999,7 +1032,7 @@ function onPress(t) {
   }
 }
 
-const PRESSABLE = '[data-act],[data-pick],[data-toggle],[data-cast],[data-target],[data-move],[data-cell],[data-enc],[data-build],[data-lv]';
+const PRESSABLE = '[data-act],[data-pick],[data-toggle],[data-cast],[data-target],[data-move],[data-cell],[data-enc],[data-build],[data-lv],[data-boss]';
 app.addEventListener('click', (e) => {
   unlock();
   const t = e.target.closest(PRESSABLE);
@@ -1063,7 +1096,7 @@ app.addEventListener('input', (e) => {
 });
 
 // ── キーで選ぶ（WASD・矢印で印を動かし、Space・Enter で押す）──
-const NAV = '[data-act]:not(.modal-wrap),[data-pick],[data-toggle],[data-enc],[data-build],[data-lv],[data-set]';
+const NAV = '[data-act]:not(.modal-wrap),[data-pick],[data-toggle],[data-enc],[data-build],[data-lv],[data-set],[data-boss]';
 function navItems() {
   const root = S.ui.showSettings ? document.getElementById('settings-modal') : (S.ui.result ? document.getElementById('result') : app);
   if (!root) return [];
@@ -1071,7 +1104,7 @@ function navItems() {
 }
 function navKey(el) {
   const d = el.dataset;
-  for (const k of ['act', 'pick', 'toggle', 'enc', 'build', 'lv', 'set']) if (d[k] !== undefined) return k + ':' + d[k];
+  for (const k of ['act', 'pick', 'toggle', 'enc', 'build', 'lv', 'set', 'boss']) if (d[k] !== undefined) return k + ':' + d[k];
   return '';
 }
 function focusedEl() {
@@ -1146,7 +1179,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'escape') {
     e.preventDefault();
     if (S.ui.showSettings) onAction('closeSettings');
-    else if (S.screen === 'help' || S.screen === 'book') onAction('title');
+    else if (S.screen === 'help' || S.screen === 'book') onAction('back');
     else onAction('settings');
     return;
   }
@@ -1210,6 +1243,7 @@ document.addEventListener('keydown', (e) => {
     if (k >= '1' && k <= '9') { const b = app.querySelectorAll('[data-toggle]')[Number(k) - 1]; if (b) onPress(b); return; }
     if (k === 'f') { onAction(p === 'loadout' ? 'fight' : 'chFight'); return; }
     if (k === 'tab' && p === 'loadout' && !isBoss(S.run)) { e.preventDefault(); S.run = chooseEncounter(S.run, 1 - S.run.enc); save(); render(); return; }
+    if (k === 'tab' && S.screen === 'challenge' && S.meta.builds.length) { e.preventDefault(); const bs = CHALLENGE.bosses; chooseBoss(bs[(bs.indexOf(S.ch.boss) + 1) % bs.length]); return; }
   }
   if (dir) { e.preventDefault(); moveFocus(...VEC[dir]); return; }
   if (ok) {

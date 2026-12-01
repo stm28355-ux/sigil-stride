@@ -1,0 +1,19 @@
+選び方 best・戦いの候補 easy・ボット careful・20 回・決まり {}
+最後まで行けた 18/20　倒れた所 {"3-B stareater":1,"3-n mirror":1}　終わりの床の癒マス 平均 0.0
+| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |
+|---|---|---|---|---|---|---|---|
+| 1-n slime | 20 | 20 | 8.7・13 | 4.6 | 40.0 | 100% | wall18 thrust13 hook12 bolt10 hammer3 ring2 swirl2 |
+| 1-n salamander | 20 | 20 | 15.4・21 | 8.1 | 39.8 | 93% | thrust17 hook14 bolt13 wall7 swirl6 ring1 hammer1 fang1 |
+| 1-n shroom | 20 | 20 | 13.6・19 | 2.7 | 40.0 | 100% | thrust19 hook18 bolt9 wall7 fang4 swirl2 hammer1 |
+| 1-B treant | 7 | 7 | 24.0・28 | 12.4 | 45.0 | 100% | thrust6 hook6 wall2 bolt2 swirl2 fang2 hammer1 |
+| 2-n knight | 20 | 20 | 16.1・21 | 7.3 | 44.5 | 100% | thrust12 wall11 bolt10 hook7 hammer7 swirl6 fang5 cross2 spear1 |
+| 2-n archer | 20 | 20 | 11.6・20 | 2.7 | 45.0 | 100% | wall18 bolt11 thrust10 hook10 hammer5 fang3 swirl3 ring1 |
+| 2-n wisp+bat | 20 | 20 | 12.8・18 | 5.5 | 45.0 | 100% | hook17 bolt11 thrust11 wall8 swirl5 hammer4 fang3 ring1 spear1 |
+| 2-B lich | 9 | 9 | 34.0・42 | 24.4 | 45.6 | 90% | wall7 thrust5 hook5 bolt3 swirl3 fang2 spear1 hammer1 |
+| 3-n drake | 20 | 20 | 15.8・33 | 8.3 | 47.8 | 100% | wall13 bolt11 thrust10 hook7 swirl5 spear4 hammer4 cross4 ring3 fang3 |
+| 3-n mirror | 20 | 19 | 20.1・30 | 8.4 | 46.7 | 98% | thrust12 bolt9 hook9 wall8 fang7 swirl7 hammer5 spear4 cross2 ring1 |
+| 3-n storm+bat | 20 | 20 | 17.3・26 | 9.6 | 45.6 | 100% | thrust15 wall11 hook11 fang6 bolt5 swirl4 spear4 hammer4 cross3 ring1 |
+| 3-B stareater | 9 | 8 | 42.0・58 | 24.7 | 48.8 | 94% | hook7 thrust5 bolt5 wall4 hammer4 fang1 spear1 |
+| 3-B witch | 10 | 10 | 37.5・46 | 20.1 | 49.0 | 99% | thrust9 hammer5 fang4 wall4 bolt3 hook3 spear2 swirl1 ring1 cross1 |
+| 1-B warden | 13 | 13 | 34.0・56 | 8.4 | 45.0 | 95% | wall8 bolt8 hook7 thrust7 swirl4 hammer3 ring1 fang1 |
+| 2-B boneking | 11 | 11 | 33.8・53 | 11.1 | 49.8 | 100% | bolt8 thrust7 wall7 hook5 swirl3 hammer1 cross1 spear1 ring1 |

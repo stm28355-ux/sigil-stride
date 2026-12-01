@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createRun, chooseStart, chooseTile, place, placeCells, setLoadout, startBattle, finishBattle, currentEnemies, chooseSkill, chooseRelic,
   reroll, slots, battleRules, isBoss, chooseEncounter, normalizeSeed, seedNumber, buildOf, challengeSetup, unlockedLists,
+  rewardOf, bestOf, setBest,
 } from '../src/core/run.js';
 import { createBattle } from '../src/core/battle.js';
 import { playBattle } from '../src/bots/bots.js';
@@ -110,4 +111,50 @@ test('挑戦：階が上がると敵が強くなる', () => {
   assert.ok(s3.enemies[0].maxHp > s1.enemies[0].maxHp);
   assert.equal(s1.hp, 50);
   assert.ok(buildOf(createRun('Q')).tiles.length === 25);
+});
+
+// 置けるまで進める（真ん中から）
+function toLoadoutFrom(r) {
+  r = chooseTile(r, 0);
+  for (let rot = 0; rot < 4; rot++) if (placeCells(r, rot, 2, 2)) return place(r, rot, 2, 2);
+  return place(r, 0, 0, 0);
+}
+
+test('戦いの候補は、やさしい方（技なし）とむずかしい方（技を1つ覚える）', () => {
+  for (const seed of ['T1', 'T2', 'T3', 'T4']) {
+    const r = toLoadoutFrom(chooseStart(createRun(seed), 0));
+    assert.equal(r.phase, 'loadout');
+    const ch = CHAPTERS[0];
+    assert.deepEqual(r.choices.map((i) => ch.tier[i]), [1, 2], '番号 0 がやさしい方、1 がむずかしい方');
+    assert.equal(rewardOf(r, 0).skill, undefined);
+    assert.equal(rewardOf(r, 1).skill, true);
+  }
+});
+
+test('むずかしい方に勝つと、技を1つ覚えてから効果マスを選ぶ', () => {
+  let r = toLoadoutFrom(chooseStart(createRun('T5'), 0));
+  r = startBattle(setLoadout(chooseEncounter(r, 1), r.pool.slice(0, 3)));
+  const win = { over: 'win', hp: 30 };
+  const n = finishBattle(r, win);
+  assert.equal(n.phase, 'pickSkill');
+  assert.equal(n.bonusSkill, true);
+  const k = n.pool.length;
+  const m = chooseSkill(n, 0);
+  assert.equal(m.pool.length, k + 1);
+  assert.equal(m.phase, 'pickTile', '秘宝ではなく効果マスへ');
+  assert.equal(m.chapter, 0);
+  // やさしい方は、そのまま効果マス
+  let e = toLoadoutFrom(chooseStart(createRun('T5'), 0));
+  e = finishBattle(startBattle(setLoadout(chooseEncounter(e, 0), e.pool.slice(0, 3))), win);
+  assert.equal(e.phase, 'pickTile');
+});
+
+test('挑戦：相手を選べ、最高の階は相手ごと（前の床の best は影の印の分）', () => {
+  const b = { seedText: 'A', tiles: Array(25).fill(null), pool: ['thrust', 'hook', 'wall', 'bolt'], relics: [], maxHp: 50, best: 3 };
+  assert.equal(bestOf(b, 'sigilshade'), 3);
+  assert.equal(bestOf(b, 'colossus'), 0);
+  setBest(b, 'colossus', 2);
+  assert.equal(bestOf(b, 'colossus'), 2);
+  assert.equal(bestOf(b, 'sigilshade'), 3);
+  assert.deepEqual(challengeSetup(b, 1, ['thrust'], {}, 'colossus').enemies, ['colossus']);
 });

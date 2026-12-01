@@ -188,9 +188,20 @@ export const ENEMIES = {
       { wait: 2, fx: [{ k: 'area', at: 'half', dmg: 13 }] },
       { wait: 2, fx: [{ k: 'area', at: 'plus', dmg: 12 }] },
       { wait: 2, fx: [{ k: 'fire', at: 'around', life: 4 }] },
-      { wait: 2, fx: [{ k: 'area', at: 'ring', dmg: 11 }] },
+      { wait: 4, fx: [{ k: 'area', at: 'around', dmg: 22 }] }, // 溜め：よければ大技を作る間がある
       { wait: 2, fx: [{ k: 'guard', block: 14 }, { k: 'rock', at: 'corners', life: 6 }] },
       { wait: 2, fx: [{ k: 'hit', dmg: 11 }] },
+    ],
+  },
+  // 動きは遅いが、打つ（よけられない）が重い。盾で受けて、溜めた大技で倒す相手
+  colossus: {
+    name: '眠れる巨像', hp: 260, look: 'colossus', boss: true,
+    cycle: [
+      { wait: 4, fx: [{ k: 'hit', dmg: 11 }] },
+      { wait: 4, fx: [{ k: 'hit', dmg: 13 }] },
+      { wait: 5, fx: [{ k: 'area', at: 'around', dmg: 18 }] },
+      { wait: 4, fx: [{ k: 'hit', dmg: 15 }] },
+      { wait: 5, fx: [{ k: 'guard', block: 16 }] },
     ],
   },
 };

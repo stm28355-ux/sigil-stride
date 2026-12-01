@@ -1,0 +1,19 @@
+選び方 best・戦いの候補 hard・ボット careful・20 回・決まり {}
+最後まで行けた 13/20　倒れた所 {"3-n mirror+bat":2,"3-n drake+bat":1,"3-B witch":3,"3-B stareater":1}　終わりの床の癒マス 平均 0.0
+| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |
+|---|---|---|---|---|---|---|---|
+| 1-n salamander+bat | 20 | 20 | 22.6・30 | 15.6 | 32.0 | 98% | thrust16 wall13 bolt11 swirl6 hook5 fang3 hammer2 ring2 spear1 cross1 |
+| 1-n golem+bat | 20 | 20 | 17.3・20 | 11.3 | 32.7 | 100% | hook20 thrust19 wall10 hammer5 bolt3 fang2 cross1 |
+| 1-n slime+bat | 20 | 20 | 13.0・16 | 11.1 | 32.6 | 100% | hook18 thrust13 bolt12 wall9 hammer5 fang2 swirl1 |
+| 1-B treant | 7 | 7 | 26.3・31 | 8.0 | 44.4 | 100% | thrust7 wall4 fang4 hook2 hammer2 bolt1 swirl1 |
+| 2-n knight+bat | 20 | 20 | 20.5・42 | 11.9 | 41.5 | 100% | hook14 hammer13 bolt10 thrust7 swirl7 wall4 fang4 cross2 spear2 |
+| 2-n book+bat | 20 | 20 | 15.8・23 | 10.3 | 43.3 | 91% | wall12 bolt11 thrust10 hook8 fang7 spear5 ring5 swirl3 cross1 hammer1 |
+| 2-n archer+wisp | 20 | 20 | 25.5・43 | 12.3 | 43.0 | 100% | wall15 hammer11 ring10 fang8 bolt4 thrust4 hook4 swirl3 spear2 cross2 |
+| 2-B lich | 9 | 9 | 29.0・36 | 18.2 | 48.2 | 98% | bolt5 swirl4 wall4 fang4 hammer4 hook3 thrust2 spear2 cross1 |
+| 3-n drake+bat | 20 | 19 | 17.3・30 | 12.6 | 41.4 | 100% | thrust13 hook10 wall10 hammer8 bolt7 swirl7 fang5 cross3 spear1 ring1 |
+| 3-n shade+book | 20 | 20 | 24.7・38 | 15.8 | 39.6 | 99% | hammer9 thrust8 wall7 hook7 ring7 fang6 spear6 swirl6 bolt5 cross4 |
+| 3-n mirror+bat | 20 | 18 | 25.9・37 | 20.2 | 38.4 | 97% | thrust12 hook11 swirl8 wall7 fang6 hammer6 ring5 cross4 bolt3 spear3 |
+| 3-B witch | 8 | 5 | 28.1・45 | 15.5 | 45.0 | 92% | hook6 hammer5 thrust4 swirl3 bolt2 ring1 fang1 spear1 wall1 |
+| 1-B warden | 13 | 13 | 35.2・70 | 6.8 | 44.8 | 95% | bolt9 thrust8 fang5 hook4 wall4 swirl4 hammer4 cross1 |
+| 2-B boneking | 11 | 11 | 35.8・46 | 9.6 | 49.3 | 100% | wall8 fang7 bolt6 thrust5 swirl5 hammer2 ring1 |
+| 3-B stareater | 9 | 8 | 37.9・52 | 18.0 | 50.9 | 94% | hammer6 hook5 thrust4 swirl3 ring3 cross3 wall2 fang2 spear1 |

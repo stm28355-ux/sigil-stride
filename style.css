@@ -394,3 +394,28 @@ h2 small { display: inline; margin-left: 0.8em; }
   .skills.n4 .skill { grid-template-columns: 46px 1fr auto; grid-template-areas: 'art name nums' 'art st st' 'art left left'; padding: 4px 10px; min-height: 0; }
   .s-loadout .row-btns, .s-challenge .row-btns { position: sticky; bottom: 0; background: var(--bg); margin: 0; padding: 10px 0; z-index: 4; }
 }
+
+/* ── 0.5：敵の行動の一周・戦う相手の報酬・操作の表 ── */
+.e-cycle { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px; }
+.cy { display: inline-flex; flex-direction: column; align-items: center; gap: 0; background: #0004; border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px 0; min-width: 30px; opacity: 0.75; }
+.cy.now { opacity: 1; border-color: #ffd34d; background: #3a3220; }
+.cy small { font-size: 11px; color: var(--muted); line-height: 1.2; }
+.cy.now small { color: #ffe08a; }
+.cy-fx { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 700; }
+.cy-fx .ic { width: 14px; height: 14px; }
+.enc-tab { flex-direction: column; align-items: stretch; gap: 4px; }
+.enc-tab .enc-lv { font-size: 12px; font-weight: 800; letter-spacing: 0.05em; }
+.enc-tab.easy .enc-lv { color: #9fe0a8; }
+.enc-tab.hard .enc-lv { color: #ff9a8a; }
+.enc-tab.hard { border-color: #8a3a3a; }
+.enc-tab.hard.on { border-color: #ff7a6a; background: #4a2630; }
+.enc-body { display: flex; align-items: center; gap: 4px; }
+.enc-nm { display: flex; flex-direction: column; }
+.enc-nm small { font-size: 11px; color: var(--muted); }
+.enc-rw { display: flex; align-items: center; gap: 4px; font-size: 12px; flex-wrap: wrap; }
+.rw { display: inline-flex; align-items: center; gap: 3px; background: #0005; border-radius: 6px; padding: 1px 6px; }
+.rw .ic { width: 14px; height: 14px; }
+.rw-skill { color: #d8ccff; font-weight: 700; }
+.keys-note { max-width: 720px; margin: 0 auto 8px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.keys-note b { color: var(--text); }
+.boss-tabs { margin-bottom: 10px; }

@@ -60,18 +60,18 @@ test('置き方は一番強い物を選ぶ', () => {
 });
 
 test('範囲攻撃：よけても色は消える、当たると全部消えてダメージ', () => {
-  // よける：下の段を塗ってから上へ
+  // よける：下の行を塗ってから上へ
   let s = createBattle({ enemies: ['_row'], skills: ['thrust'], start: idx(0, 1) });
   s = act(s, 'S').s; // (0,0) を塗る。残り1
-  s = act(s, 'W').s; // 上へ戻る。攻撃が来る（下の段）
+  s = act(s, 'W').s; // 上へ戻る。攻撃が来る（下の行）
   assert.equal(s.stats.areas, 1);
   assert.equal(s.stats.areaHits, 0);
-  assert.equal(s.paint & bit(idx(0, 0)), 0, '下の段の色は消えた');
+  assert.equal(s.paint & bit(idx(0, 0)), 0, '下の行の色は消えた');
   assert.equal(s.hp, 40);
   // 当たる
   let t = createBattle({ enemies: ['_row'], skills: ['thrust'], start: idx(0, 1) });
   t = act(t, 'D').s; // (1,1)
-  t = act(t, 'S').s; // (1,0) 下の段で受ける
+  t = act(t, 'S').s; // (1,0) 下の行で受ける
   assert.equal(t.stats.areaHits, 1);
   assert.equal(t.hp, 35);
   assert.equal(t.paint, bit(t.pos), '色は今いるマスだけ');

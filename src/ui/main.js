@@ -219,6 +219,7 @@ function renderTitle() {
     </div>
     <div class="seed-row"><label>種 <input id="seed" value="${esc(S.seedText)}" maxlength="12" spellcheck="false" autocomplete="off"></label>
       <button class="btn small" data-act="newSeed">別の種</button><span class="hint">同じ種なら、同じ候補が出る</span></div>
+    ${S.ui.loadFailed ? '<p class="warn">続きを読み込めなかった（保存はそのまま）</p>' : ''}
     <p class="ver">版 ${VERSION}　冒険 ${S.meta.runs}回・やり遂げた ${S.meta.clears}回</p>
   </main>` + settingsPanel();
 }
@@ -258,9 +259,12 @@ function renderHelp() {
       ${row('狙う敵を変える', '敵を押す・ホイール', 'Q・Tab', '同じ')}
       ${row('払う（使えるとき）', 'ボタン', 'E', '同じ')}
       ${row('効果マスを動かす・回す', '乗せる・ホイール・右クリック', 'WASD・Q/E', '矢印・Q/E')}
-      ${row('置く', 'かけらを押す', 'Space', 'Enter')}
+      ${row('置く・選び直す・置かない', 'かけらを押す・ボタン', 'Space・X・Z', 'Enter・X・Z')}
       ${row('選ぶ・ボタン', '押す', 'WASD で選び Space・1〜3', '矢印で選び Enter')}
+      ${row('引き直す', 'ボタン', 'R', 'R')}
+      ${row('戦う相手を切り替える', '押す', 'Tab', 'Tab')}
       ${row('戦いへ', 'ボタン', 'F', 'Enter')}
+      ${row('戦いの結果から次へ', 'ボタン・右クリック', 'Space・F', 'Enter')}
       ${row('設定', '歯車', 'Esc', 'Esc')}
     </tbody></table>
     <button class="btn primary" data-act="title">もどる</button></main>`;
@@ -270,7 +274,7 @@ function settingsPanel() {
   if (!S.ui.showSettings) return '';
   const st = S.settings;
   const inRun = S.run && S.screen === 'run';
-  return `<div class="modal-wrap" data-act="closeSettings"><div class="modal" data-stop>
+  return `<div class="modal-wrap" data-act="closeSettings"><div class="modal" id="settings-modal">
     <h2>設定</h2>
     <label class="row">${ICONS.speaker()} 音の大きさ <input type="range" min="0" max="100" step="5" value="${Math.round(st.volume * 100)}" data-set="volume"><b>${Math.round(st.volume * 100)}</b></label>
     <h3>決まりの試し（次の戦いから）</h3>
@@ -539,7 +543,7 @@ function drawEnemies(s) {
     const next = d.cycle[(e.ai + 1) % d.cycle.length];
     // 行動のときの倍（怒り・挑戦の階）で数を出す
     const mul = enemyMul(s, s.turn + e.cd);
-    const fx = a.fx.map((f) => { const v = fxView(f, mul); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('');
+    const fx = a.fx.map((f) => { const v = fxView(f, mul, s.turn + e.cd >= s.rules.rageTurn); return `<span class="fx ${v.cls}">${v.icon}${v.label}${v.tip ? `<small>${v.tip}</small>` : ''}</span>`; }).join('');
     const nfx = next.fx.map((f) => fxView(f).icon).join('');
     const dead = e.hp <= 0;
     return `<button class="enemy ${k === s.target && !dead ? 'target' : ''} ${dead ? 'dead' : ''}" data-target="${k}" id="enemy-${k}">
@@ -599,7 +603,8 @@ function drawResult() {
     const heal = win ? Math.min(S.run.maxHp + (boss ? RUN.bossMaxHp : 0) - s.hp, boss ? RUN.bossHeal + RUN.bossMaxHp : RUN.restHeal) : 0;
     after = win ? `<p>HP +${heal}${boss ? `（上限 +${RUN.bossMaxHp}）` : ''}</p>` : '';
   } else {
-    after = win ? `<p>${S.ch.lv + 1}階が開いた</p>` : '';
+    const b = S.meta.builds[S.ch.bi];
+    after = win && b && S.ch.lv > (b.best || 0) ? `<p>${S.ch.lv + 1}階が開いた</p>` : '';
   }
   el.innerHTML = `<div class="modal-wrap"><div class="modal result ${win ? 'won' : 'lost'}">
     <h2>${win ? '勝った' : '倒れた…'}</h2>
@@ -622,7 +627,7 @@ function doAct(a) {
   renderBattle(false);
   effects(r.ev);
   if (r.s.over) {
-    setTimeout(() => { S.ui.result = r.s.over; drawResult(); (r.s.over === 'win' ? SFX.win : SFX.lose)(); }, 650);
+    setTimeout(() => { if (S.battle !== r.s) return; S.ui.result = r.s.over; drawResult(); (r.s.over === 'win' ? SFX.win : SFX.lose)(); }, 650);
   }
 }
 function castBest() {
@@ -724,6 +729,7 @@ function endRun(run) {
 }
 
 function afterBattle() {
+  S.ui.calmUntil = performance.now() + 400; // 続けて押した Enter で次の画面まで進まないように
   if (S.mode === 'challenge') {
     const b = S.meta.builds[S.ch.bi];
     if (S.ui.result === 'win' && b) { b.best = Math.max(b.best || 0, S.ch.lv); S.ch.lv++; }
@@ -747,12 +753,11 @@ function afterBattle() {
 
 // ── 入力：押す・選ぶ ──
 function readSeedInput() {
-  const el = document.getElementById('seed');
-  if (el) S.seedText = normalizeSeed(el.value) || randomSeedText();
+  S.seedText = normalizeSeed(S.seedText) || randomSeedText();
 }
-function newRun(seed) {
+function newRun(seed, unlocked = S.meta.unlocked) {
   S.mode = 'run';
-  S.run = createRun(seed || S.seedText, { unlocked: S.meta.unlocked });
+  S.run = createRun(seed || S.seedText, { unlocked });
   S.seedText = randomSeedText();
   S.battle = null; S.blog = ''; S.ui.sel = []; S.ui.selInit = false; S.ui.ghost = null; S.ui.rot = 0; S.ui.result = null; S.ui.casted = false; S.ui.focus = null; S.ui.newUnlock = null;
   S.screen = 'run';
@@ -767,14 +772,14 @@ function onAction(a) {
       // 途中の冒険があるときは、1回目は確かめるだけ
       if (S.screen === 'title') {
         readSeedInput();
-        if (hasSave() && !S.ui.confirmNew) { S.ui.confirmNew = true; render(); break; }
+        if (hasSave() && !S.ui.confirmNew) { S.ui.confirmNew = true; S.ui.focus = 'act:new'; render(); break; }
       }
       S.ui.confirmNew = false;
       newRun(S.screen === 'title' ? S.seedText : randomSeedText());
       break;
-    case 'retry': newRun(S.run.seedText); break;
+    case 'retry': newRun(S.run.seedText, S.run.unlocked); break;
     case 'newSeed': S.seedText = randomSeedText(); render(); break;
-    case 'continue': if (loadRun()) { S.screen = 'run'; S.ui.focus = null; render(); } else newRun(); break;
+    case 'continue': if (loadRun()) { S.screen = 'run'; S.ui.focus = null; } else { S.ui.loadFailed = true; } render(); break;
     case 'help': S.screen = 'help'; S.ui.focus = null; render(); break;
     case 'challenge':
       S.screen = 'challenge'; S.mode = 'challenge'; S.battle = null; S.ui.focus = null;
@@ -939,6 +944,7 @@ app.addEventListener('pointerover', (e) => {
 });
 
 app.addEventListener('input', (e) => {
+  if (e.target.id === 'seed') { S.seedText = e.target.value; return; }
   const k = e.target.dataset.set;
   if (!k) return;
   if (k === 'volume') { S.settings.volume = Number(e.target.value) / 100; setVolume(S.settings.volume); e.target.nextElementSibling.textContent = e.target.value; }
@@ -949,7 +955,7 @@ app.addEventListener('input', (e) => {
 // ── キーで選ぶ（WASD・矢印で印を動かし、Space・Enter で押す）──
 const NAV = '[data-act]:not(.modal-wrap),[data-pick],[data-toggle],[data-enc],[data-build],[data-lv],[data-set]';
 function navItems() {
-  const root = S.ui.showSettings ? app.querySelector('.modal') : (S.ui.result ? document.getElementById('result') : app);
+  const root = S.ui.showSettings ? document.getElementById('settings-modal') : (S.ui.result ? document.getElementById('result') : app);
   if (!root) return [];
   return [...root.querySelectorAll(NAV)].filter((el) => !el.disabled && el.offsetParent !== null);
 }
@@ -1018,7 +1024,8 @@ document.addEventListener('keydown', (e) => {
   unlock();
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
   const dir = DIR[k];
-  const ok = k === ' ' || k === 'enter';
+  const ok = (k === ' ' || k === 'enter') && !e.repeat && performance.now() > (S.ui.calmUntil || 0);
+  if ((k === ' ' || k === 'enter') && !ok) { e.preventDefault(); return; }
   // 設定：Esc で開け閉め。開いている間は中だけを選ぶ
   if (k === 'escape') {
     e.preventDefault();

@@ -72,7 +72,7 @@ function playRun(seed, bot = 'lookahead') {
 
 test('冒険は3章で終わる（先読みのボットで、どこかの種で最後まで）', () => {
   let cleared = null;
-  for (const seed of ['T1', 'T2', 'T3', 'T4', 'T5']) {
+  for (const seed of Array.from({ length: 16 }, (_, i) => 'T' + (i + 1))) {
     const r = playRun(seed);
     assert.ok(['end', 'over'].includes(r.phase));
     if (r.phase === 'end') { cleared = r; break; }
@@ -102,7 +102,7 @@ test('解禁は決まった順に増える', () => {
   assert.ok(createRun('U', { unlocked: 1 }).unSkills.includes(META_ORDER[0].id));
 });
 
-test('挑戦：段が上がると敵が強くなる', () => {
+test('挑戦：階が上がると敵が強くなる', () => {
   const build = { tiles: Array(25).fill(null), pool: ['thrust', 'hook', 'wall', 'bolt'], relics: ['tome'], maxHp: 50 };
   const s1 = createBattle(challengeSetup(build, 1, build.pool));
   const s3 = createBattle(challengeSetup(build, 3, build.pool));

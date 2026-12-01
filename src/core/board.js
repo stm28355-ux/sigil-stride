@@ -39,7 +39,7 @@ export function dirBetween(from, to) {
   return null;
 }
 
-// 絵の文字（上の段から、# が埋まり）→ [[x,y],...]（y は上が大きい）
+// 絵の文字（上の行から、# が埋まり）→ [[x,y],...]（y は上が大きい）
 export function cellsFromArt(art) {
   const H = art.length, out = [];
   art.forEach((row, r) => {
@@ -144,10 +144,12 @@ export function aimMask(at, pos) {
     }
     case 'cells': return arg.split(',').reduce((m, v) => m | bit(Number(v)), 0);
     case 'half': {
-      // 自分のいる側の半分（左右）。真ん中の列にいるときは左
+      // 自分のいる側（左右）。端の2列にいるときはその2列、真ん中の列にいるときは左の3列。
+      // どこからでも2歩で外に出られる（3列だと端から3歩かかり、待つ手が2だとよけられなかった）
       let m = 0;
-      const left = px <= 2;
-      for (let i = 0; i < CELLS; i++) if (left ? xOf(i) <= 2 : xOf(i) >= 2) m |= bit(i);
+      const lo = px <= 1 ? 0 : px >= 3 ? 3 : 0;
+      const hi = px <= 1 ? 1 : px >= 3 ? 4 : 2;
+      for (let i = 0; i < CELLS; i++) if (xOf(i) >= lo && xOf(i) <= hi) m |= bit(i);
       return m;
     }
     default: throw new Error('unknown aim: ' + at);

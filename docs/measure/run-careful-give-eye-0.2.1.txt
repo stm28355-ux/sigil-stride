@@ -1,0 +1,25 @@
+選び方 best・ボット careful・20 回・決まり {}
+最後まで行けた 19/20　倒れた所 {"3-B stareater":1}　終わりの床の癒マス 平均 0.0
+| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |
+|---|---|---|---|---|---|---|---|
+| 1-n salamander | 9 | 9 | 16.9・21 | 6.1 | 40.0 | 100% | thrust7 hook7 wall5 bolt3 hammer3 cross1 swirl1 |
+| 1-n golem+bat | 13 | 13 | 26.9・46 | 9.2 | 39.5 | 97% | thrust11 wall9 hook7 bolt4 swirl3 hammer3 ring1 fang1 |
+| 1-n shroom | 16 | 16 | 15.0・16 | 2.1 | 40.0 | 100% | thrust15 hook15 wall15 hammer2 bolt1 |
+| 1-B treant | 7 | 7 | 29.9・41 | 9.0 | 45.0 | 91% | thrust7 wall6 bolt3 swirl2 hammer1 hook1 fang1 |
+| 2-n knight | 12 | 12 | 21.1・42 | 4.8 | 45.0 | 100% | thrust9 wall9 hook8 swirl3 hammer3 bolt2 fang1 spear1 |
+| 2-n wisp+bat | 8 | 8 | 16.5・25 | 4.9 | 45.0 | 100% | thrust6 hook5 wall4 bolt4 fang2 hammer2 cross1 swirl1 |
+| 2-n archer | 13 | 13 | 16.2・20 | 1.4 | 45.0 | 95% | thrust9 wall9 swirl7 bolt5 hook3 hammer3 spear1 cross1 fang1 |
+| 2-B lich | 9 | 9 | 43.2・62 | 12.8 | 49.9 | 96% | wall6 bolt5 swirl4 hook3 thrust2 fang2 ring2 spear2 hammer1 |
+| 3-n storm+bat | 13 | 13 | 25.2・36 | 2.5 | 50.0 | 100% | thrust10 wall10 swirl7 fang5 bolt4 ring3 spear2 cross1 |
+| 3-n mirror | 14 | 14 | 19.2・35 | 2.6 | 49.9 | 100% | wall11 bolt9 thrust6 hook6 fang4 swirl3 spear3 hammer2 cross1 |
+| 3-n drake | 13 | 13 | 19.2・34 | 5.8 | 50.0 | 100% | thrust7 bolt7 swirl6 wall6 spear4 ring3 cross3 hook3 hammer2 fang1 |
+| 3-B stareater | 10 | 9 | 50.5・70 | 26.5 | 49.2 | 89% | thrust4 fang4 hook4 bolt4 spear4 cross3 swirl3 hammer3 wall2 |
+| 1-n slime+bat | 13 | 13 | 20.1・25 | 10.6 | 38.8 | 100% | thrust10 wall9 hook7 bolt6 swirl4 fang2 cross1 |
+| 1-n slime | 9 | 9 | 12.1・18 | 4.2 | 39.9 | 100% | thrust8 wall8 hook4 swirl2 fang2 bolt2 hammer1 |
+| 2-n archer+wisp | 14 | 14 | 32.3・43 | 7.6 | 44.4 | 99% | thrust12 wall11 swirl6 hook5 bolt3 spear2 hammer2 fang1 ring1 |
+| 3-n mirror+wisp | 7 | 7 | 30.6・39 | 6.9 | 50.0 | 100% | bolt5 wall3 spear3 ring2 fang2 thrust2 swirl2 hook2 hammer1 cross1 |
+| 3-B witch | 10 | 10 | 43.0・68 | 13.8 | 54.9 | 100% | wall6 hammer5 fang4 bolt4 hook4 thrust3 spear2 swirl2 ring2 cross1 |
+| 2-n book+bat | 13 | 13 | 17.1・25 | 9.7 | 44.0 | 65% | thrust11 wall6 swirl6 bolt5 hook5 spear3 fang2 hammer1 cross1 |
+| 3-n shade+book | 13 | 13 | 28.8・39 | 8.8 | 48.9 | 95% | swirl7 bolt6 wall6 thrust5 hook4 spear4 ring3 fang2 hammer2 cross1 |
+| 1-B warden | 13 | 13 | 40.5・65 | 3.8 | 45.0 | 100% | wall11 hook10 thrust7 bolt6 swirl3 fang1 hammer1 |
+| 2-B boneking | 11 | 11 | 32.7・46 | 5.5 | 50.0 | 100% | thrust8 wall8 swirl5 bolt5 hammer3 hook2 cross1 fang1 spear1 |

@@ -3,7 +3,7 @@ import { ICONS } from './art.js';
 
 const AIM = {
   prow: '自分の行', pcol: '自分の列', plus: '自分の行と列', around: '自分のまわり', here: '今いるマス',
-  ring: '外周', center: '内側', corners: '四隅', half: '自分の側の半分', checker: '市松', cells: '決まったマス',
+  ring: '外周', center: '内側', corners: '四隅', half: '自分の側', checker: '市松', cells: '決まったマス',
 };
 export function aimName(at) {
   if (!at) return '';
@@ -13,9 +13,9 @@ export function aimName(at) {
   return AIM[k] || k;
 }
 
-// 行動の効果1つ → { icon, label, cls }。mul は怒りの倍（2 なら数字を2倍にして色を変える）
-export function fxView(f, mul = 1) {
-  const rage = mul > 1 ? ' raged' : '';
+// 行動の効果1つ → { icon, label, cls }。mul は敵のダメージの倍（怒り・挑戦の階）。raged のときだけ色を変える
+export function fxView(f, mul = 1, raged = false) {
+  const rage = raged ? ' raged' : '';
   switch (f.k) {
     case 'hit': return { icon: ICONS.sword(), label: `打つ ${Math.round(f.dmg * mul)}`, cls: 'fx-hit' + rage, tip: 'よけられない' };
     case 'area': return { icon: ICONS.burst(), label: `範囲 ${Math.round(f.dmg * mul)}`, cls: 'fx-area' + rage, tip: aimName(f.at) };

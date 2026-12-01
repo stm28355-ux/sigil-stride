@@ -132,7 +132,7 @@ export const ENEMIES = {
     cycle: [
       { wait: 3, fx: [{ k: 'area', at: 'plus', dmg: 9 }] },
       { wait: 2, fx: [{ k: 'area', at: 'around', dmg: 8 }] },
-      { wait: 2, fx: [{ k: 'guard', block: 10 }] },
+      { wait: 2, fx: [{ k: 'guard', block: 8 }, { k: 'hit', dmg: 5 }] },
     ],
   },
   storm: {
@@ -183,7 +183,7 @@ export const ENEMIES = {
 
   // ── 挑戦（クリアした床で戦う、最後のボスより強い相手）──
   sigilshade: {
-    name: '影の印', hp: 320, look: 'sigilshade', boss: true,
+    name: '影の印', hp: 260, look: 'sigilshade', boss: true,
     cycle: [
       { wait: 2, fx: [{ k: 'area', at: 'half', dmg: 13 }] },
       { wait: 2, fx: [{ k: 'area', at: 'plus', dmg: 12 }] },

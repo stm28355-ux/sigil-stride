@@ -74,6 +74,7 @@ export function createRun(seedText = randomSeedText(), meta = {}) {
     piece: null,
     won: 0,
     result: null,
+    unlocked: meta.unlocked || 0, // 同じ種でもう一度のときに、同じ候補を出すため
     unSkills: un.skills,
     unRelics: un.relics,
     bosses: [],
@@ -91,14 +92,20 @@ const clone = (r) => ({
   used: r.used.slice(), choices: r.choices.slice(),
 });
 
-function offerTiles(run) {
+// 引き直しでは、今の候補を除いて引く（足りなければ戻す）
+function drawFresh(run, list, k, prev = []) {
+  const rest = list.filter((x) => !prev.includes(x));
+  return rest.length >= k ? drawFrom(run, rest, k) : drawFrom(run, list, k);
+}
+
+function offerTiles(run, prev = []) {
   // 最初は力を1つ必ず入れる（はじめて置く物を分かりやすく）
   const ids = Object.keys(PIECES);
   if (run.chapter === 0 && run.step === 0 && run.won === 0) {
     const rest = drawFrom(run, ids.filter((k) => PIECES[k].t !== 'power'), 2);
     return ['power1', ...rest];
   }
-  return drawFrom(run, ids, 3);
+  return drawFresh(run, ids, 3, prev);
 }
 
 export function slots(run) {
@@ -112,6 +119,7 @@ export function battleRules(run, settings = {}) {
     const fx = { ...RELICS[k].fx };
     delete fx.slots;
     delete fx.maxHp;
+    if (fx.enemyHp) { r.enemyHp = (r.enemyHp || 1) * fx.enemyHp; delete fx.enemyHp; } // 敵の HP の倍は重ねてかける
     Object.assign(r, fx);
   }
   return r;
@@ -158,9 +166,9 @@ export function reroll(run) {
   if (run.rerolls <= 0 || !['pickStart', 'pickTile', 'pickSkill', 'pickRelic'].includes(run.phase)) return run;
   const n = clone(run);
   n.rerolls--;
-  if (run.phase === 'pickTile') n.offer = offerTiles(n);
-  if (run.phase === 'pickStart' || run.phase === 'pickSkill') n.offer = offerSkills(n);
-  if (run.phase === 'pickRelic') n.offer = offerRelics(n);
+  if (run.phase === 'pickTile') n.offer = offerTiles(n, run.offer);
+  if (run.phase === 'pickStart' || run.phase === 'pickSkill') n.offer = offerSkills(n, run.offer);
+  if (run.phase === 'pickRelic') n.offer = offerRelics(n, run.offer);
   return n;
 }
 
@@ -245,11 +253,11 @@ export function finishBattle(run, battle) {
   return n;
 }
 
-function offerSkills(run) {
-  return drawFrom(run, run.unSkills.filter((k) => !run.pool.includes(k)), 3);
+function offerSkills(run, prev = []) {
+  return drawFresh(run, run.unSkills.filter((k) => !run.pool.includes(k)), 3, prev);
 }
-function offerRelics(run) {
-  return drawFrom(run, run.unRelics.filter((k) => !run.relics.includes(k)), 3);
+function offerRelics(run, prev = []) {
+  return drawFresh(run, run.unRelics.filter((k) => !run.relics.includes(k)), 3, prev);
 }
 
 export function chooseSkill(run, i) {
@@ -283,7 +291,7 @@ export function buildOf(run) {
 export function challengeSetup(build, lv, loadout, settings = {}) {
   const k = RUN.slots + build.relics.reduce((a, id) => a + (RELICS[id].fx.slots ? RELICS[id].fx.slots - RUN.slots : 0), 0);
   const rules = battleRules({ relics: build.relics }, settings);
-  rules.enemyHp = 1 + CHALLENGE.hpStep * (lv - 1);
+  rules.enemyHp = (rules.enemyHp || 1) * (1 + CHALLENGE.hpStep * (lv - 1));
   rules.enemyDmg = 1 + CHALLENGE.dmgStep * (lv - 1);
   return {
     enemies: CHALLENGE.boss.slice(),

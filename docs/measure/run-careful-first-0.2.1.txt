@@ -1,0 +1,25 @@
+選び方 first・ボット careful・20 回・決まり {}
+最後まで行けた 0/20　倒れた所 {"3-n drake":1,"2-n archer+wisp":3,"3-B witch":2,"3-n shade+book":2,"3-n storm+bat":1,"2-B boneking":3,"3-B stareater":1,"2-n book+bat":3,"2-B lich":3,"2-n wisp+bat":1}　終わりの床の癒マス 平均 0.0
+| 戦い | 着いた | 勝ち | 手数（平均・最大） | 受けた | 勝った後の HP | 範囲をよけた | 持ち込んだ技 |
+|---|---|---|---|---|---|---|---|
+| 1-n salamander | 9 | 9 | 18.9・25 | 12.2 | 34.8 | 100% | thrust9 hook9 hammer3 cross2 swirl2 fang1 spear1 |
+| 1-n golem+bat | 13 | 13 | 16.1・20 | 10.8 | 35.8 | 100% | thrust13 hook13 swirl5 hammer4 fang2 cross1 ring1 |
+| 1-n shroom | 16 | 16 | 14.2・27 | 3.3 | 39.9 | 98% | thrust16 hook16 swirl5 fang4 hammer3 cross2 ring2 |
+| 1-B treant | 7 | 7 | 23.6・26 | 13.7 | 45.0 | 100% | thrust7 hook7 swirl2 fang2 cross1 ring1 hammer1 |
+| 2-n knight | 11 | 11 | 20.4・33 | 12.9 | 31.5 | 95% | thrust11 swirl7 ring5 cross3 fang3 hammer3 spear1 |
+| 2-n wisp+bat | 8 | 7 | 16.9・22 | 14.6 | 36.0 | 100% | thrust8 spear5 fang4 cross2 ring2 hammer2 swirl1 hook1 |
+| 2-n archer | 11 | 11 | 13.8・34 | 8.2 | 37.5 | 100% | thrust11 swirl6 fang4 hammer4 cross3 spear3 ring2 |
+| 2-B lich | 6 | 3 | 30.8・43 | 27.2 | 31.3 | 84% | thrust6 fang3 swirl3 spear2 ring2 cross1 hammer1 |
+| 3-n storm+bat | 4 | 3 | 18.5・22 | 17.3 | 30.0 | 100% | swirl4 fang3 cross2 spear2 hammer1 |
+| 3-n mirror | 2 | 2 | 22.0・30 | 15.0 | 20.5 | 100% | fang2 swirl2 cross1 ring1 |
+| 3-n drake | 4 | 3 | 15.5・18 | 13.5 | 30.7 | 100% | fang4 swirl4 cross2 spear1 ring1 |
+| 1-n slime+bat | 13 | 13 | 15.5・20 | 16.0 | 33.2 | 100% | thrust13 hook13 swirl4 fang3 ring2 cross2 hammer1 spear1 |
+| 1-n slime | 9 | 9 | 11.3・14 | 7.4 | 37.2 | 100% | thrust9 hook9 swirl2 fang2 cross2 ring1 hammer1 spear1 |
+| 2-n archer+wisp | 12 | 9 | 25.7・35 | 24.9 | 24.9 | 100% | thrust12 swirl6 ring5 hammer5 fang4 spear3 cross1 hook1 |
+| 2-n book+bat | 12 | 9 | 19.1・24 | 23.1 | 28.9 | 45% | thrust12 swirl8 hammer5 fang4 ring3 spear2 cross2 hook1 |
+| 3-n shade+book | 5 | 3 | 24.2・27 | 20.8 | 28.7 | 98% | swirl4 spear3 fang3 hammer3 ring1 thrust1 cross1 |
+| 3-B witch | 2 | 0 | 27.5・33 | 21.5 | 0.0 | 100% | swirl2 fang2 spear1 ring1 |
+| 1-B warden | 13 | 13 | 31.3・38 | 18.5 | 41.2 | 86% | thrust13 hook13 swirl4 hammer3 fang2 cross2 ring1 spear1 |
+| 2-B boneking | 7 | 4 | 28.0・38 | 21.4 | 37.3 | 86% | thrust7 swirl4 hammer4 fang3 ring2 cross1 hook1 |
+| 3-B stareater | 1 | 0 | 49.0・49 | 44.0 | 0.0 | 82% | swirl1 cross1 fang1 |
+| 3-n mirror+wisp | 1 | 1 | 23.0・23 | 19.0 | 28.0 | 100% | swirl1 ring1 fang1 |

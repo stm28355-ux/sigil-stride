@@ -26,7 +26,7 @@ test('形の大きさとマスごとの置き方', () => {
   for (const m of t.byCell[center]) assert.ok(m & bit(center));
 });
 
-test('狙い：自分の段・列・まわり・半分', () => {
+test('狙い：自分の行・列・まわり・半分', () => {
   const p = idx(1, 3);
   assert.equal(popcount(aimMask('prow', p)), 5);
   assert.equal(popcount(aimMask('pcol', p)), 5);
@@ -35,7 +35,8 @@ test('狙い：自分の段・列・まわり・半分', () => {
   assert.equal(popcount(aimMask('around', idx(0, 0))), 4);
   assert.equal(popcount(aimMask('ring', 0)), 16);
   assert.equal(popcount(aimMask('center', 0)), 9);
-  assert.equal(popcount(aimMask('half', idx(0, 2))), 15);
+  assert.equal(popcount(aimMask('half', idx(0, 2))), 10, '端にいるときは端の2列（2歩で出られる）');
+  assert.equal(popcount(aimMask('half', idx(2, 2))), 15, '真ん中の列は左の3列');
   assert.ok(aimMask('half', idx(4, 2)) & bit(idx(4, 0)));
   assert.equal(aimMask('cells:6,18', 0), bit(6) | bit(18));
 });

@@ -125,7 +125,7 @@ function evaluate(s, sk, P, left) {
   const heal = Math.round((sk.heal || 0) * lm) + mend;
   const delay = (sk.delay || 0) + slow;
   const alive = s.enemies.filter((e) => e.hp > 0).length;
-  const score = dmg * (sk.all ? alive : 1) + block * 0.6 + heal * 0.8 + delay * 3;
+  const score = dmg * (sk.all ? alive : 1) + block * 0.6 + Math.min(heal, s.maxHp - s.hp) * 0.8 + delay * 3; // 満タンなら回復は値にしない
   return { mask: P, left, dmg, block, heal, delay, all: !!sk.all, pierce: !!sk.pierce, power, uses, mul: lm, score };
 }
 

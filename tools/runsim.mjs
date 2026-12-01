@@ -43,6 +43,7 @@ let healTiles = 0;
 const deaths = {};
 for (let seed = 1; seed <= seeds; seed++) {
   let r = createRun('S' + seed, { unlocked });
+  if (opt('give', '')) r = { ...r, relics: [opt('give', '')] }; // 始めから持たせて、秘宝の強さを比べる
   let stage = 0;
   for (let guard = 0; guard < 200 && !['end', 'over'].includes(r.phase); guard++) {
     if (r.phase === 'pickStart') r = chooseStart(r, 0);

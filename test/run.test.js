@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createRun, chooseStart, chooseTile, place, placeCells, setLoadout, startBattle, finishBattle, currentEnemies, chooseSkill, chooseRelic,
   reroll, slots, battleRules, isBoss, chooseEncounter, normalizeSeed, seedNumber, buildOf, challengeSetup, unlockedLists,
-  rewardOf, bestOf, setBest,
+  rewardOf, bestOf, setBest, migrateRun, canLearn,
 } from '../src/core/run.js';
 import { createBattle } from '../src/core/battle.js';
 import { playBattle } from '../src/bots/bots.js';
@@ -157,4 +157,32 @@ test('挑戦：相手を選べ、最高の階は相手ごと（前の床の best
   assert.equal(bestOf(b, 'colossus'), 2);
   assert.equal(bestOf(b, 'sigilshade'), 3);
   assert.deepEqual(challengeSetup(b, 1, ['thrust'], {}, 'colossus').enemies, ['colossus']);
+});
+
+test('覚える技が残っていなければ、むずかしい方の報酬は効果マス2つ（札にもそう出る）', () => {
+  let r = toLoadoutFrom(chooseStart(createRun('T6'), 0));
+  r = { ...r, unSkills: r.pool.slice() }; // 覚える技を全部覚えた形
+  assert.equal(canLearn(r), false);
+  const rw = rewardOf(r, 1);
+  assert.equal(rw.skill, false);
+  assert.equal(rw.tiles, 2);
+  let n = finishBattle(startBattle(setLoadout(chooseEncounter(r, 1), r.pool.slice(0, 3))), { over: 'win', hp: 30 });
+  assert.equal(n.phase, 'pickTile');
+  assert.equal(n.bonus, 1);
+  n = toLoadoutFrom(n);
+  assert.equal(n.phase, 'pickTile', '2つ目の効果マス');
+  n = toLoadoutFrom(n);
+  assert.equal(n.phase, 'loadout');
+});
+
+test('0.4 の保存（v2）は、戦いの候補を今の並びに移す', () => {
+  const old = { v: 2, chapter: 0, step: 1, choices: [2, 3], used: [4], unSkills: [], pool: [] };
+  const n = migrateRun(old);
+  assert.equal(n.v, 3);
+  const ch = CHAPTERS[0];
+  assert.deepEqual(n.choices.map((i) => ch.pool[i]), [['golem', 'bat'], ['shroom']]);
+  assert.deepEqual(n.used.map((i) => ch.pool[i]), [['slime', 'bat']]);
+  const c3 = migrateRun({ v: 2, chapter: 2, step: 0, choices: [4, 0], used: [], unSkills: [], pool: [] });
+  assert.deepEqual(c3.choices.map((i) => CHAPTERS[2].pool[i]), [['mirror', 'bat'], ['mirror']], '無くなった鏡の兵＋鬼火は、鏡の兵＋羽虫へ');
+  assert.equal(migrateRun({ v: 3, chapter: 0 }).v, 3);
 });

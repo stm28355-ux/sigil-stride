@@ -56,7 +56,7 @@ export function createRun(seedText = randomSeedText(), meta = {}) {
   const st = normalizeSeed(seedText) || 'A';
   const un = unlockedLists(meta.unlocked || 0);
   const run = {
-    v: 2,
+    v: 3,
     seedText: st,
     seed: seedNumber(st),
     draws: 0,
@@ -142,12 +142,16 @@ function offerBattles(run) {
   return out;
 }
 const tierOf = (ch, i) => (ch.tier ? ch.tier[i] : 1);
-// 選んだ候補の報酬 { tiles, heal, tier }（ボスは null）
+// 選んだ候補の報酬 { tiles, heal, skill, tier }（ボスは null）。
+// むずかしい方の「技を1つ」は、覚える技が残っていなければ「効果マスをもう1つ」に変わる（札にもそう出す）
+export const canLearn = (run) => run.unSkills.some((k) => !run.pool.includes(k));
 export function rewardOf(run, i) {
   const ch = CHAPTERS[run.chapter];
   if (!ch || isBoss(run) || run.choices[i] === undefined) return null;
   const tier = tierOf(ch, run.choices[i]);
-  return { ...REWARD[tier], tier };
+  const rw = { ...REWARD[tier], tier };
+  if (rw.skill && !canLearn(run)) { rw.skill = false; rw.tiles += 1; }
+  return rw;
 }
 
 export function encounterOf(run, i) {
@@ -271,6 +275,7 @@ export function finishBattle(run, battle) {
       return n;
     }
     n.offer = offerSkills(n);
+    n.skillsOut = !n.offer.length; // 覚える技がもう無い（秘宝の画面でそう伝える）
     n.phase = n.offer.length ? 'pickSkill' : 'pickRelic';
     if (n.phase === 'pickRelic') n.offer = offerRelics(n);
     return n;
@@ -313,6 +318,7 @@ export function chooseRelic(run, i) {
   const n = clone(run);
   const id = run.offer[i];
   n.relics.push(id);
+  n.skillsOut = false;
   const up = RELICS[id].fx.maxHp || 0;
   if (up) { n.maxHp += up; n.hp += up; }
   n.chapter++;
@@ -353,4 +359,29 @@ export function challengeSetup(build, lv, loadout, settings = {}, boss = CHALLEN
 }
 export function challengeSlots(build) {
   return slots({ relics: build.relics });
+}
+
+// 0.4 までの保存（v2）は、戦いの候補の並びが今と違う。番号を今の並びに移す（同じ敵の組。無くなった組は、同じ先頭の敵のむずかしい方へ）
+const OLD_POOLS = [
+  [['slime'], ['salamander'], ['golem', 'bat'], ['shroom'], ['slime', 'bat']],
+  [['wisp', 'bat'], ['knight'], ['archer'], ['book', 'bat'], ['archer', 'wisp']],
+  [['mirror'], ['storm', 'bat'], ['drake'], ['shade', 'book'], ['mirror', 'wisp']],
+];
+export function migrateRun(run) {
+  if (!run || run.v !== 2) return run;
+  const n = { ...run, v: 3, bonus: run.bonus || 0 };
+  const ch = CHAPTERS[run.chapter];
+  const old = OLD_POOLS[run.chapter];
+  if (ch && old) {
+    const map = (i) => {
+      const ids = old[i];
+      if (!ids) return i;
+      let j = ch.pool.findIndex((g) => g.join() === ids.join());
+      if (j < 0) j = ch.pool.findIndex((g, k) => g[0] === ids[0] && tierOf(ch, k) === (ids.length > 1 ? 2 : 1));
+      return j < 0 ? 0 : j;
+    };
+    n.choices = (run.choices || []).map(map);
+    n.used = (run.used || []).map(map);
+  }
+  return n;
 }

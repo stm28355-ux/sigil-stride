@@ -6,7 +6,7 @@ import { createBattle, act, castOption, canSweep, currentAction, isRage, enemyMu
 import { reach } from '../core/reach.js';
 import {
   createRun, chooseStart, chooseTile, reroll, place, placeCells, skipPlace, backToPick, setLoadout, startBattle,
-  finishBattle, currentEnemies, encounterOf, chooseEncounter, isBoss, chooseSkill, chooseRelic, slots, battleRules, rewardOf, bestOf, setBest,
+  finishBattle, currentEnemies, encounterOf, chooseEncounter, isBoss, chooseSkill, chooseRelic, slots, battleRules, rewardOf, bestOf, setBest, migrateRun,
   normalizeSeed, randomSeedText, buildOf, challengeSetup, challengeSlots, unlockedLists,
 } from '../core/run.js';
 import { SKILLS, START_SKILLS } from '../data/skills.js';
@@ -63,8 +63,8 @@ function loadSettings() {
 function loadRun() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (!d || !d.run || d.run.v !== 2) return false;
-    S.run = d.run;
+    if (!d || !d.run || ![2, 3].includes(d.run.v)) return false;
+    S.run = migrateRun(d.run);
     S.mode = 'run';
     if (S.run.phase === 'place') { S.ui.ghost = [2, 2]; S.ui.rot = 0; }
     S.blog = '';
@@ -81,7 +81,7 @@ function loadRun() {
     return true;
   } catch { return false; }
 }
-const hasSave = () => { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!(d && d.run && d.run.v === 2); } catch { return false; } };
+const hasSave = () => { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!(d && d.run && [2, 3].includes(d.run.v)); } catch { return false; } };
 
 // 決まりの試し（塗ったマスは通れない・払う）は、ボットで測って入れなかったので設定から外した。払うは秘宝「清めの箒」だけ
 function ruleSettings() {
@@ -434,7 +434,7 @@ function enemyPreview(id, foresight = 0, mul = 1, hpMul = 1) {
 }
 
 function poolCards(pool, sel, k) {
-  return `<div class="cards pool">${pool.map((id, i) => skillCard(id, `data-toggle="${id}"`,
+  return `<div class="cards pool ${pool.length > 6 ? 'many' : ''}">${pool.map((id, i) => skillCard(id, `data-toggle="${id}"`,
     (sel.includes(id) ? `<span class="sel-badge">${sel.indexOf(id) + 1}</span>` : '') + (i < 9 ? K(`<span class="card-key">${i + 1}</span>`) : ''),
     sel.includes(id) ? 'on' : '')).join('')}</div><p class="hint">${sel.length} / ${k} を選んだ。${K('数字キーか、WASD で選んで Space')}</p>`;
 }
@@ -453,10 +453,10 @@ function viewLoadout() {
   const encTabs = boss ? '' : `<div class="enc-tabs">${r.choices.map((_, i) => {
     const ids = encounterOf(r, i);
     const rw = rewardOf(r, i);
-    const hard = rw && rw.skill;
+    const hard = rw && rw.tier === 2;
     return `<button class="enc-tab ${i === r.enc ? 'on' : ''} ${hard ? 'hard' : 'easy'}" data-enc="${i}"><span class="enc-lv">${hard ? '★★ むずかしい' : '★ やさしい'}</span>
       <span class="enc-body">${ids.map((id) => `<span class="enc-por">${portrait(ENEMIES[id].look)}</span>`).join('')}<span class="enc-nm">${ids.map((id) => ENEMIES[id].name).join('＋')}</span></span>
-      <span class="enc-rw">${hard ? `<span class="rw rw-skill">${miniShape(['#.', '##'], 'var(--sigil-hi)', 6)}技を1つ</span>＋` : ''}<span class="rw rw-tile">${ICONS.bolt()}効果マス</span></span></button>`;
+      <span class="enc-rw">${rw && rw.skill ? `<span class="rw rw-skill">${miniShape(['#.', '##'], 'var(--sigil-hi)', 6)}技を1つ</span>＋` : ''}<span class="rw rw-tile">${ICONS.bolt()}効果マス${rw && rw.tiles > 1 ? ` ×${rw.tiles}` : ''}</span></span></button>`;
   }).join('')}</div>`;
   return `<h2>${boss ? 'ボス戦 ─ ' : ''}${boss ? PHASE_TITLE.loadout : '戦う相手と技を選ぶ'}</h2>
     <div class="loadout-wrap">
@@ -477,7 +477,7 @@ function viewPickSkill() {
 
 function viewPickRelic() {
   const r = S.run;
-  return `<h2>${PHASE_TITLE.pickRelic}</h2><p class="sub">冒険の間ずっと効く</p>
+  return `<h2>${PHASE_TITLE.pickRelic}</h2><p class="sub">${r.skillsOut ? `ボスに勝った。HP +${r.lastHeal || 0}（上限 +${RUN.bossMaxHp}）。覚える技はもう残っていない。` : ''}秘宝は冒険の間ずっと効く</p>
     <div class="cards">${r.offer.map((id, i) => `<button class="card relic" data-pick="${i}">${K(`<span class="card-key">${i + 1}</span>`)}<div class="card-art relic-art">${relicIcon(id)}</div><div class="card-name">${RELICS[id].name}</div><div class="card-text">${RELICS[id].short}</div></button>`).join('')}</div>
     <div class="row-btns">${rerollBtn(r)}</div>`;
 }
@@ -635,12 +635,14 @@ function drawEnemies(s) {
 function cycleStrip(s, e, d) {
   const n = d.cycle.length;
   const fs = s.rules.foresight || 0;
-  const mul = enemyMul(s, s.turn + e.cd);
+  let at = s.turn + e.cd; // その行動が来る手（怒り・挑戦の階の倍は、行動ごとに来る手で決まる）
   let h = '';
   for (let k = 0; k < n; k++) {
     const a = d.cycle[(e.ai + k) % n];
+    if (k > 0) at += a.wait + fs;
+    const mul = enemyMul(s, at), raged = at >= s.rules.rageTurn;
     const ic = a.fx.map((f) => {
-      const v = fxView(f, mul);
+      const v = fxView(f, mul, raged);
       const num = f.k === 'hit' || f.k === 'area' ? Math.round(f.dmg * mul) : f.k === 'guard' ? f.block : f.k === 'heal' ? f.amt : '';
       return `<span class="cy-fx ${v.cls}">${v.icon}${num === '' ? '' : `<b>${num}</b>`}</span>`;
     }).join('');
@@ -1048,19 +1050,22 @@ app.addEventListener('click', (e) => {
 });
 
 // 右クリック：戦いでは一番強い技を放つ、置くときは回す、結果では次へ
+// 戦いの画面か（遊び方・図鑑を戦いの途中に開いている間は、戦いの操作を受けない）
+const inBattleView = () => !!S.battle && (S.screen === 'challenge' || (S.screen === 'run' && S.run && S.run.phase === 'battle'));
 app.addEventListener('contextmenu', (e) => {
   if (e.target.tagName === 'INPUT') return;
+  if (S.screen !== 'run' && S.screen !== 'challenge') return;
   e.preventDefault();
   unlock();
   if (S.ui.showSettings) return;
-  if (S.battle) { if (S.ui.result) afterBattle(); else castBest(); return; }
+  if (inBattleView()) { if (S.ui.result) afterBattle(); else castBest(); return; }
   if (S.screen === 'run' && S.run.phase === 'place') { S.ui.rot++; render(); }
 });
 
 // ホイール：戦いでは狙う敵を変える、置くときは回す
 let wheelAt = 0;
 app.addEventListener('wheel', (e) => {
-  const inBattle = S.battle && !S.ui.result && !S.ui.showSettings && S.battle.enemies.filter((x) => x.hp > 0).length > 1;
+  const inBattle = inBattleView() && !S.ui.result && !S.ui.showSettings && S.battle.enemies.filter((x) => x.hp > 0).length > 1;
   const placing = S.screen === 'run' && S.run && S.run.phase === 'place' && !S.ui.showSettings;
   if (!inBattle && !placing) return;
   if (!e.target.closest('.board, .enemies, .place-wrap')) return;
@@ -1084,7 +1089,7 @@ app.addEventListener('pointerover', (e) => {
     if (S.ui.lastHover === i) return;
     S.ui.lastHover = i;
     if (!S.ui.ghost || S.ui.ghost[0] !== xOf(i) || S.ui.ghost[1] !== yOf(i)) { S.ui.ghost = [xOf(i), yOf(i)]; render(); }
-  } else if (S.battle) {
+  } else if (inBattleView()) {
     const c = e.target.closest('[data-cast]');
     const v = c ? Number(c.dataset.cast) : -1;
     if (v !== S.ui.hoverSlot) { S.ui.hoverSlot = v; drawBoard(S.battle); }
@@ -1103,7 +1108,7 @@ app.addEventListener('input', (e) => {
 // ── キーで選ぶ（WASD・矢印で印を動かし、Space・Enter で押す）──
 const NAV = '[data-act]:not(.modal-wrap),[data-pick],[data-toggle],[data-enc],[data-build],[data-lv],[data-set],[data-boss]';
 function navItems() {
-  const root = S.ui.showSettings ? document.getElementById('settings-modal') : (S.ui.result ? document.getElementById('result') : app);
+  const root = S.ui.showSettings ? document.getElementById('settings-modal') : (S.ui.result && inBattleView() ? document.getElementById('result') : app);
   if (!root) return [];
   return [...root.querySelectorAll(NAV)].filter((el) => !el.disabled && el.offsetParent !== null);
 }

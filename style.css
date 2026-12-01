@@ -526,3 +526,24 @@ html { background: #10121c; }
   .hp-mini { white-space: nowrap; }
   .por .portrait { width: 64px; height: 64px; }
 }
+/* 0.5.1：行動の一周を1段に詰める・怒りの色・技が多いときの札・遊び方の揃え */
+@media (min-width: 861px) { .enemy { flex: 0 0 344px; } }
+.e-cycle { flex-wrap: nowrap; gap: 2px; }
+.cy { min-width: 0; padding: 1px 3px 0; }
+.cy-fx { font-size: 11px; gap: 0; }
+.cy-fx.raged b { color: #ff6a6a; }
+.cy-fx.raged { background: #5a1a1a; border-radius: 3px; }
+:root { --cell: clamp(54px, min(10.3vh, 15vw), 86px); }
+.cards.pool.many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cards.pool.many .card { width: auto; padding: 8px 4px; gap: 3px; }
+.cards.pool.many .card-text { display: none; }
+.cards.pool.many .mini { transform: scale(0.8); }
+.s-help h3, .keys-note { text-align: left; }
+.keys-note { margin: 0 0 8px; max-width: none; }
+.keys-table { margin: 6px 0 16px; }
+@media (max-width: 860px) {
+  :root { --cell: min(14.5vw, 74px); }
+  .e-cycle { flex-wrap: wrap; }
+  .enemies .enemy { padding: 6px 8px; }
+  .cards.pool.many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
